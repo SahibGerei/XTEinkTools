@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -102,9 +102,13 @@ jobs:
       - name: Build release variant APK
         run: gradle --no-daemon :app:assembleRelease
 
-      - name: Prepare release artifact
+      - name: Prepare release artifacts
         run: |
           mkdir -p release-artifact
+          # Debug APK is signed automatically by the Android Gradle plugin and can be installed.
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha.apk
+          # Keep the unsigned release variant for reproducible release-build verification.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
             release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha-unsigned.apk
 
@@ -119,3 +123,24 @@ jobs:
           name: XTEinkTools-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-alpha
+          name: Xteink CBZ & CBR converter v0.1.0-alpha
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            ## Xteink CBZ & CBR converter 0.1.0-alpha
+
+            Первый публичный предварительный выпуск Android-приложения.
+
+            **Установка:** скачайте файл Xteink-CBZ-CBR-converter-0.1.0-alpha.apk. Это APK, подписанный автоматически сгенерированным Android debug-ключом, поэтому он подходит для установки и тестирования. Для перехода на последующие сборки с другой подписью может потребоваться удалить предыдущую версию.
+
+            Файл с суффиксом -unsigned — неподписанный release-вариант для проверки сборки; напрямую установить его нельзя.
+          files: |
+            release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha-unsigned.apk
+          fail_on_unmatched_files: true
