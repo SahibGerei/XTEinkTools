@@ -1,18 +1,7 @@
 diff --git a/app/src/main/java/com/xteink/tools/MainActivity.kt b/app/src/main/java/com/xteink/tools/MainActivity.kt
 --- a/app/src/main/java/com/xteink/tools/MainActivity.kt
 +++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
-@@ -14,3 +14,4 @@
- import android.net.Uri
- import android.os.Bundle
-+import android.util.Log
- import android.webkit.WebView
-@@ -137,1 +138,4 @@
--                } catch (e: Exception) { status = "Ошибка: ${e.message ?: e.javaClass.simpleName}" }
-+                } catch (e: Exception) {
-+                    Log.e("XteinkConverter", "Conversion failed for tool=${selected.kind}", e)
-+                    status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
-+                }
-@@ -435,1 +439,2 @@
+@@ -435,1 +435,2 @@
 -        val pageHeader=ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
 +        // 4-byte magic + 2x u16 dimensions + 2 flags + u32 data length + 8-byte MD5 = 22 bytes.
 +        val pageHeader=ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)
