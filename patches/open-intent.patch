@@ -1,0 +1,104 @@
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -1,11 +1,34 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+     <uses-permission android:name="android.permission.INTERNET" />
+-    <application android:allowBackup="false" android:label="XTEink Tools" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
+-        <activity android:name=".MainActivity" android:exported="true">
++    <application android:allowBackup="false" android:label="XTEink Tools" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
++        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
++            <intent-filter>
++                <action android:name="android.intent.action.VIEW" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.BROWSABLE" />
++                <data android:mimeType="application/vnd.comicbook+zip" />
++                <data android:mimeType="application/x-cbz" />
++                <data android:mimeType="application/x-cbr" />
++                <data android:mimeType="application/vnd.rar" />
++                <data android:mimeType="application/x-rar-compressed" />
++                <data android:mimeType="application/zip" />
++                <data android:mimeType="application/octet-stream" />
++            </intent-filter>
++            <intent-filter>
++                <action android:name="android.intent.action.SEND" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <data android:mimeType="application/vnd.comicbook+zip" />
++                <data android:mimeType="application/x-cbz" />
++                <data android:mimeType="application/x-cbr" />
++                <data android:mimeType="application/vnd.rar" />
++                <data android:mimeType="application/x-rar-compressed" />
++                <data android:mimeType="application/zip" />
++                <data android:mimeType="application/octet-stream" />
++            </intent-filter>
+         </activity>
+     </application>
+ </manifest>
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -1,6 +1,7 @@
+ package com.xteink.tools
+ 
+ import android.app.Activity
++import android.content.Intent
+ import android.content.Context
+ import android.graphics.Bitmap
+ import android.graphics.BitmapFactory
+@@ -46,9 +47,29 @@
+ private const val OUT_H = 800
+ 
+ class MainActivity : ComponentActivity() {
++    var incomingComicUri by mutableStateOf<Uri?>(null)
++        private set
++
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+-        setContent { XteinkApp(this) }
++        incomingComicUri = comicUriFromIntent(intent)
++        setContent { XteinkApp(this, incomingComicUri) }
++    }
++
++    override fun onNewIntent(intent: Intent) {
++        super.onNewIntent(intent)
++        setIntent(intent)
++        incomingComicUri = comicUriFromIntent(intent)
++    }
++
++    private fun comicUriFromIntent(source: Intent?): Uri? {
++        if (source == null) return null
++        return when (source.action) {
++            Intent.ACTION_VIEW -> source.data
++            Intent.ACTION_SEND -> source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
++                ?: source.clipData?.getItemAt(0)?.uri
++            else -> null
++        }
+     }
+ }
+ 
+@@ -65,7 +86,7 @@
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+-private fun XteinkApp(activity: Activity) {
++private fun XteinkApp(activity: Activity, incomingComicUri: Uri?) {
+     var selected by remember { mutableStateOf(tools.first()) }
+     var mode by remember { mutableStateOf("1-bit XTC") }
+     var dither by remember { mutableStateOf("Stucki") }
+@@ -78,6 +99,14 @@
+     var chosenUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+     var exportUri by remember { mutableStateOf<Uri?>(null) }
+ 
++    LaunchedEffect(incomingComicUri) {
++        incomingComicUri?.let { uri ->
++            selected = tools.first()
++            chosenUris = listOf(uri)
++            status = "Файл открыт. Нажмите «Конвертировать и сохранить»."
++        }
++    }
++
+     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+         chosenUris = uris
+         if (uris.isNotEmpty()) status = "Выбрано файлов: ${uris.size}"
