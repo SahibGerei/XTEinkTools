@@ -1,0 +1,182 @@
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -24,6 +24,7 @@
+ import androidx.compose.foundation.lazy.LazyRow
+ import androidx.compose.foundation.lazy.itemsIndexed
+ import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.shape.RoundedCornerShape
+@@ -116,6 +117,11 @@
+     var preview by remember { mutableStateOf<Bitmap?>(null) }
+     var comicThumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+     var comicPageIndex by remember { mutableIntStateOf(0) }
++    var panelThumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
++    var panelIndex by remember { mutableIntStateOf(0) }
++    var previewZoom by remember { mutableFloatStateOf(1f) }
++    var previewPanX by remember { mutableFloatStateOf(0f) }
++    var previewPanY by remember { mutableFloatStateOf(0f) }
+     var imageZoom by remember { mutableFloatStateOf(1f) }
+     var imagePanX by remember { mutableFloatStateOf(0f) }
+     var imagePanY by remember { mutableFloatStateOf(0f) }
+@@ -127,6 +133,7 @@
+         if (uris.isNotEmpty()) {
+             chosenUris = uris
+             comicPageIndex = 0
++            panelIndex = 0; previewZoom = 1f; previewPanX = 0f; previewPanY = 0f
+             imageZoom = 1f; imagePanX = 0f; imagePanY = 0f
+             screen = "settings"
+             status = "Выбрано файлов: ${uris.size}"
+@@ -137,6 +144,7 @@
+         selected = tool
+         chosenUris = emptyList()
+         comicPageIndex = 0
++        panelIndex = 0; previewZoom = 1f; previewPanX = 0f; previewPanY = 0f
+         imageZoom = 1f; imagePanX = 0f; imagePanY = 0f
+         status = tool.detail
+         if (tool.kind == "web") {
+@@ -195,15 +203,17 @@
+             selected = tools.first()
+             chosenUris = listOf(uri)
+             comicPageIndex = 0
++            panelIndex = 0; previewZoom = 1f; previewPanX = 0f; previewPanY = 0f
+             imageZoom = 1f; imagePanX = 0f; imagePanY = 0f
+             screen = "settings"
+             status = "Файл открыт. Настройте конвертацию и сохраните результат."
+         }
+     }
+ 
+-    LaunchedEffect(chosenUris.firstOrNull(), selected.kind, mode, dither, scale, split, screen, comicPageIndex, imageZoom, imagePanX, imagePanY) {
++    LaunchedEffect(chosenUris.firstOrNull(), selected.kind, mode, dither, scale, split, panelOrder, screen, comicPageIndex, panelIndex, imageZoom, imagePanX, imagePanY) {
+         val uri = chosenUris.firstOrNull()
+         comicThumbnails = emptyList()
++        panelThumbnails = emptyList()
+         if (screen == "settings" && uri != null && selected.kind == "cbz") {
+             preview = null
+             val gallery = withContext(Dispatchers.IO) {
+@@ -211,6 +221,13 @@
+             }
+             comicThumbnails = gallery?.thumbnails.orEmpty()
+             preview = gallery?.selectedPage
++        } else if (screen == "settings" && uri != null && selected.kind == "panel") {
++            preview = null
++            val gallery = withContext(Dispatchers.IO) {
++                runCatching { XteinkConverter.panelGallery(activity, uri, mode, dither, panelOrder, panelIndex) }.getOrNull()
++            }
++            panelThumbnails = gallery?.thumbnails.orEmpty()
++            preview = gallery?.selectedPage
+         } else if (screen == "settings" && uri != null && selected.kind != "web" && selected.kind != "compress") {
+             preview = null
+             preview = withContext(Dispatchers.IO) { runCatching { XteinkConverter.preview(activity, uri, selected.kind, mode, dither, scale, split, imageZoom, imagePanX, imagePanY) }.getOrNull() }
+@@ -283,11 +300,17 @@
+                                                 imagePanX = (imagePanX + pan.x / pxPerOutputPixel).coerceIn(-OUT_W.toFloat(), OUT_W.toFloat())
+                                                 imagePanY = (imagePanY + pan.y / pxPerOutputPixel).coerceIn(-OUT_H.toFloat(), OUT_H.toFloat())
+                                             }
++                                        } else if (selected.kind == "cbz" || selected.kind == "panel") Modifier.pointerInput(selected.kind) {
++                                            detectTransformGestures { _, pan, zoomChange, _ ->
++                                                previewZoom = (previewZoom * zoomChange).coerceIn(1f, 5f)
++                                                previewPanX = (previewPanX + pan.x).coerceIn(-900f, 900f)
++                                                previewPanY = (previewPanY + pan.y).coerceIn(-900f, 900f)
++                                            }
+                                         } else Modifier),
+                                     contentAlignment = Alignment.Center
+                                 ) {
+                                     when {
+-                                        preview != null -> Image(preview!!.asImageBitmap(), contentDescription = "Предпросмотр после конвертации", modifier = Modifier.fillMaxHeight().padding(8.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
++                                        preview != null -> Image(preview!!.asImageBitmap(), contentDescription = "Предпросмотр после конвертации", modifier = Modifier.fillMaxHeight().padding(8.dp).graphicsLayer(scaleX = if (selected.kind == "cbz" || selected.kind == "panel") previewZoom else 1f, scaleY = if (selected.kind == "cbz" || selected.kind == "panel") previewZoom else 1f, translationX = if (selected.kind == "cbz" || selected.kind == "panel") previewPanX else 0f, translationY = if (selected.kind == "cbz" || selected.kind == "panel") previewPanY else 0f), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                                         selected.kind == "compress" -> Text("Для сжатия предпросмотр не требуется")
+                                         selected.kind == "web" -> Text("Введите HTTPS-адрес ниже")
+                                         chosenUris.isEmpty() -> Text("Сначала выберите исходный файл")
+@@ -308,6 +331,28 @@
+                                         }
+                                     }
+                                 }
++                                if (selected.kind == "panel" && panelThumbnails.isNotEmpty()) {
++                                    Row(verticalAlignment = Alignment.CenterVertically) {
++                                        Text("Найденные панели: ${panelThumbnails.size}", style = MaterialTheme.typography.labelMedium)
++                                        Spacer(Modifier.weight(1f))
++                                        Text("${panelIndex + 1} / ${panelThumbnails.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
++                                    }
++                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                                        itemsIndexed(panelThumbnails) { index, thumbnail ->
++                                            ElevatedCard(onClick = { panelIndex = index; previewZoom = 1f; previewPanX = 0f; previewPanY = 0f }, modifier = Modifier.width(72.dp).height(112.dp), colors = CardDefaults.elevatedCardColors(containerColor = if (index == panelIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
++                                                Image(thumbnail.asImageBitmap(), contentDescription = "Панель ${index + 1}", modifier = Modifier.fillMaxSize().padding(3.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
++                                            }
++                                        }
++                                    }
++                                }
++                                if (selected.kind == "cbz" || selected.kind == "panel") {
++                                    Row(verticalAlignment = Alignment.CenterVertically) {
++                                        Text("Масштаб предпросмотра: ${(previewZoom * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
++                                        Spacer(Modifier.weight(1f))
++                                        TextButton(onClick = { previewZoom = 1f; previewPanX = 0f; previewPanY = 0f }) { Text("Сбросить") }
++                                    }
++                                    Text("Увеличивайте двумя пальцами, перемещайте изображение одним пальцем. Масштаб не влияет на итоговый файл.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                }
+                                 if (selected.kind == "image") {
+                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                         Text("Масштаб: ${(imageZoom * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+@@ -572,6 +617,62 @@
+                 }
+                 source.recycle()
+             }
++        } finally { dir.deleteRecursively() }
++        return ComicGallery(thumbnails, selected)
++    }
++
++    fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int): ComicGallery {
++        val thumbnails = mutableListOf<Bitmap>()
++        var selected: Bitmap? = null
++        val name = displayName(ctx, uri).lowercase()
++        val dir = File(ctx.cacheDir, "panel-gallery-${System.nanoTime()}")
++        check(dir.mkdirs()) { "Не удалось создать временную папку предпросмотра" }
++        try {
++            if (name.endsWith(".cbr") || name.endsWith(".rar")) {
++                ctx.contentResolver.openInputStream(uri)?.use { Junrar.extract(it, dir) } ?: error("Не удалось открыть CBR")
++            } else if (name.endsWith(".cbz") || name.endsWith(".zip")) {
++                ctx.contentResolver.openInputStream(uri)?.use { input -> ZipInputStream(BufferedInputStream(input)).use { zip ->
++                    while (true) {
++                        val entry = zip.nextEntry ?: break
++                        if (!entry.isDirectory && entry.name.substringAfterLast('.', "").lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif")) {
++                            val target = File(dir, entry.name.replace('\\', '/'))
++                            if (target.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
++                                target.parentFile?.mkdirs(); FileOutputStream(target).use { zip.copyTo(it) }
++                            }
++                        }
++                        zip.closeEntry()
++                    }
++                } } ?: error("Не удалось открыть CBZ")
++            } else {
++                ctx.contentResolver.openInputStream(uri)?.use { input ->
++                    BitmapFactory.decodeStream(input)?.let { source ->
++                        val panels = detectPanels(source, readingOrder.startsWith("Манга"))
++                        panels.forEachIndexed { index, panel ->
++                            val rendered = renderPreview(panel, mode, dither, "Fit / white margins")
++                            thumbnails.add(Bitmap.createScaledBitmap(rendered, 72, 120, true))
++                            if (index == selectedIndex) selected = rendered else rendered.recycle()
++                            if (panel !== source) panel.recycle()
++                        }
++                        source.recycle()
++                    }
++                }
++                return ComicGallery(thumbnails, selected)
++            }
++            val files = dir.walkTopDown().filter { it.isFile && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
++                .sortedBy { it.relativeTo(dir).path.lowercase() }.toList()
++            var index = 0
++            files.forEach { file ->
++                val source = BitmapFactory.decodeFile(file.absolutePath) ?: return@forEach
++                val panels = detectPanels(source, readingOrder.startsWith("Манга"))
++                panels.forEach { panel ->
++                    val rendered = renderPreview(panel, mode, dither, "Fit / white margins")
++                    thumbnails.add(Bitmap.createScaledBitmap(rendered, 72, 120, true))
++                    if (index == selectedIndex) selected = rendered else rendered.recycle()
++                    if (panel !== source) panel.recycle()
++                    index++
++                }
++                source.recycle()
++            }
+         } finally { dir.deleteRecursively() }
+         return ComicGallery(thumbnails, selected)
+     }
