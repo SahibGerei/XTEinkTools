@@ -39,6 +39,9 @@ jobs:
           tar -xzf project-source.tar.gz -C /tmp
           cp -a /tmp/XTEinkTools/. .
 
+      - name: Apply CBR support
+        run: git apply patches/cbr-support.patch
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:

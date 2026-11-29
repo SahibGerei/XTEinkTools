@@ -1,0 +1,90 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -32,5 +32,6 @@
+     implementation("androidx.work:work-runtime-ktx:2.10.1")
+     implementation("androidx.documentfile:documentfile:1.1.0")
+     implementation("org.lz4:lz4-java:1.8.0")
++    implementation("com.github.junrar:junrar:8.1.2")
+     debugImplementation("androidx.compose.ui:ui-tooling")
+ }
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -31,6 +31,8 @@
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import net.jpountz.lz4.LZ4Factory
++import com.github.junrar.Junrar
++import android.provider.OpenableColumns
+ import java.io.*
+ import java.nio.ByteBuffer
+ import java.nio.ByteOrder
+@@ -52,7 +54,7 @@
+ 
+ private data class Tool(val title: String, val detail: String, val kind: String)
+ private val tools = listOf(
+-    Tool("CBZ → XTC / XTCH", "Комиксы и манга из ZIP/CBZ; развороты, RTL/LTR, manhwa", "cbz"),
++    Tool("CBZ / CBR → XTC / XTCH", "Комиксы и манга из ZIP/CBZ и RAR/CBR; развороты, RTL/LTR, manhwa", "cbz"),
+     Tool("PDF → XTC / XTCH", "Страницы PDF через системный PDF renderer", "pdf"),
+     Tool("Изображения → XTC / XTCH / BMP", "Одиночные изображения и пакетная обработка", "image"),
+     Tool("Видео → XTC / XTCH", "Извлечение кадров с заданным FPS", "video"),
+@@ -131,7 +133,7 @@
+                 if (selected.kind == "web") item { OutlinedTextField(url, { url = it }, label = { Text("URL страницы") }, modifier = Modifier.fillMaxWidth()) }
+                 item {
+                     Button(onClick = {
+-                        val mime = when (selected.kind) { "cbz" -> arrayOf("application/zip", "application/x-cbz"); "pdf" -> arrayOf("application/pdf"); "image" -> arrayOf("image/*"); "video" -> arrayOf("video/*"); "compress" -> arrayOf("application/octet-stream", "*/*"); else -> arrayOf("*/*") }
++                        val mime = when (selected.kind) { "cbz" -> arrayOf("*/*"); "pdf" -> arrayOf("application/pdf"); "image" -> arrayOf("image/*"); "video" -> arrayOf("video/*"); "compress" -> arrayOf("application/octet-stream", "*/*"); else -> arrayOf("*/*") }
+                         pick.launch(mime)
+                     }, modifier = Modifier.fillMaxWidth()) { Text(if (selected.kind == "image") "Выбрать изображения" else "Выбрать исходный файл") }
+                 }
+@@ -164,16 +166,45 @@
+ }
+ 
+ private object XteinkConverter {
++    private fun queryDisplayName(ctx: Context, uri: Uri): String {
++        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
++            if (cursor.moveToFirst()) {
++                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
++                if (index >= 0) return cursor.getString(index) ?: ""
++            }
++        }
++        return uri.lastPathSegment.orEmpty()
++    }
++
+     fun cbz(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, scale: String, split: String) {
+         val images = mutableListOf<Bitmap>()
+-        ctx.contentResolver.openInputStream(uri)!!.use { input -> ZipInputStream(BufferedInputStream(input)).use { zip ->
+-            while (true) { val e = zip.nextEntry ?: break
+-                if (!e.isDirectory && e.name.substringAfterLast('.', "").lowercase() in listOf("jpg","jpeg","png","webp","bmp","gif")) {
+-                    BitmapFactory.decodeStream(zip)?.let { images.add(it) }
++        val displayName = queryDisplayName(ctx, uri).lowercase()
++        if (displayName.endsWith(".cbr") || displayName.endsWith(".rar")) {
++            val extractionDir = File(ctx.cacheDir, "cbr-${System.nanoTime()}")
++            check(extractionDir.mkdirs()) { "Не удалось создать временную папку для CBR" }
++            try {
++                val input = ctx.contentResolver.openInputStream(uri) ?: error("Не удалось открыть CBR")
++                input.use { Junrar.extract(it, extractionDir) }
++                val imageFiles = extractionDir.walkTopDown()
++                    .filter { it.isFile && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
++                    .sortedBy { it.relativeTo(extractionDir).path.lowercase() }
++                imageFiles.forEach { file ->
++                    BitmapFactory.decodeFile(file.absolutePath)?.let { images.add(it) }
+                 }
+-                zip.closeEntry()
++            } finally {
++                extractionDir.deleteRecursively()
+             }
+-        } }
++        } else {
++            ctx.contentResolver.openInputStream(uri)?.use { input -> ZipInputStream(BufferedInputStream(input)).use { zip ->
++                while (true) {
++                    val entry = zip.nextEntry ?: break
++                    if (!entry.isDirectory && entry.name.substringAfterLast('.', "").lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif")) {
++                        BitmapFactory.decodeStream(zip)?.let { images.add(it) }
++                    }
++                    zip.closeEntry()
++                }
++            } } ?: error("Не удалось открыть CBZ")
++        }
+         require(images.isNotEmpty()) { "В CBZ не найдены изображения" }
+         val pages = mutableListOf<Bitmap>()
+         images.forEach { bmp ->
