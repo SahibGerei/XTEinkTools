@@ -1,0 +1,14 @@
+# Third-party notices
+
+## cbz2xtc
+
+This project incorporates and adapts work from **cbz2xtc** by **srokl**:
+
+- Repository: https://github.com/srokl/cbz2xtc
+- Original project: XTEink Manga Tools / CBZ-to-XTC conversion utilities
+- License: MIT
+- Copyright: Copyright (c) 2026 srokl
+
+The original MIT copyright and permission notice is reproduced in [LICENSE](LICENSE). The Android application, interface, integration work and additional features in this repository are maintained separately from the upstream project.
+
+Thank you to srokl for the original implementation and for making it available to the community.
