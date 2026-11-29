@@ -296,7 +296,7 @@
 +    var suffix = 2
 +    while (root.findFile(outputName) != null) { outputName = "$base ($suffix)$extension"; suffix++ }
 +    val output = root.createFile("application/octet-stream", outputName) ?: error("Не удалось создать файл $outputName")
-+    try {
++    return try {
 +        val stream = activity.contentResolver.openOutputStream(output.uri, "w") ?: error("Не удалось открыть выходной файл")
 +        stream.use {
 +            when (selected.kind) {
