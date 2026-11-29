@@ -82,6 +82,9 @@ jobs:
       - name: Add Xteink device profiles, app settings, localization and themes
         run: python3 scripts/apply-device-settings.py
 
+      - name: Apply Xteink branding and remove duplicate setting labels
+        run: python3 scripts/apply-branding.py
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
