@@ -4,8 +4,7 @@ Notable changes are listed here. Versions before the first public release are de
 
 ## Unreleased
 
-- Prepare repository documentation and project metadata.
-- Add a release-variant APK build to GitHub Actions.
+- Future changes will be listed here.
 
 ## 0.1.0-alpha
 
