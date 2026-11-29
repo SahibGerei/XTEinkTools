@@ -99,6 +99,21 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Build release variant APK
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Prepare release artifact
+        run: |
+          mkdir -p release-artifact
+          cp app/build/outputs/apk/release/app-release-unsigned.apk \
+            release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha-unsigned.apk
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Xteink-CBZ-CBR-converter-release-unsigned
+          path: release-artifact/*.apk
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v6
         with:
           name: XTEinkTools-debug-apk
