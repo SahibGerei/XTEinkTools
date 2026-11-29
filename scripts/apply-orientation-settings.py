@@ -54,6 +54,11 @@ rep('fun comicGallery(ctx: Context, uri: Uri, mode: String, dither: String, scal
 panel_match = re.search(r'fun panelGallery\(([^)]*)\)', s)
 if not panel_match:
     raise SystemExit("Could not locate panelGallery declaration")
+cache_old = 'val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}".hashCode().toUInt().toString(16)'
+cache_new = 'val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}|${orientation}|${flipClockwise}|${keepCoverPortrait}".hashCode().toUInt().toString(16)'
+if cache_old in s:
+    s = s.replace(cache_old, cache_new, 1)
+
 panel_params = panel_match.group(1)
 if "orientation: String" not in panel_params:
     if "selectedIndex: Int" not in panel_params:
