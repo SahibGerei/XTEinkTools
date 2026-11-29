@@ -70,9 +70,6 @@ jobs:
       - name: Add zoomable comic and panel previews
         run: git apply patches/panel-preview-zoom.patch
 
-      - name: Fix panel preview bitmap lifecycle and cache analysis
-        run: git apply --recount patches/panel-preview-performance-fix.patch
-
       - name: Add portrait and landscape reading settings
         run: python3 scripts/apply-orientation-settings.py
 
