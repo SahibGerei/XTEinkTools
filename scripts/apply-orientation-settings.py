@@ -50,7 +50,6 @@ rep('writeBook(out, pages, mode, dither, scale)\n    }\n\n    fun preview',
     'writeBook(out, pages, mode, dither, scale, orientation, flipClockwise, keepCoverPortrait)\n    }\n\n    fun preview')
 rep('fun comicGallery(ctx: Context, uri: Uri, mode: String, dither: String, scale: String, split: String, selectedIndex: Int): ComicGallery {',
     'fun comicGallery(ctx: Context, uri: Uri, mode: String, dither: String, scale: String, split: String, selectedIndex: Int, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true): ComicGallery {')
-rep('val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}".hashCode().toUInt().toString(16)', 'val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}|${orientation}|${flipClockwise}|${keepCoverPortrait}".hashCode().toUInt().toString(16)')
 rep('fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int, onProgress:',
     'fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true, onProgress:')
 # Both gallery render paths use the same zero-based output order.
