@@ -1,5 +1,7 @@
 # Xteink CBZ & CBR converter
 
+**Languages:** [Русский](README.ru.md) | English | [简体中文](README.zh-CN.md)
+
 [![Android build](https://github.com/SahibGerei/XTEinkTools/actions/workflows/android.yml/badge.svg)](https://github.com/SahibGerei/XTEinkTools/actions/workflows/android.yml)
 [![Latest release](https://img.shields.io/github/v/release/SahibGerei/XTEinkTools?display_name=tag)](https://github.com/SahibGerei/XTEinkTools/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](LICENSE)
