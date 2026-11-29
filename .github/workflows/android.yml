@@ -45,6 +45,9 @@ jobs:
       - name: Apply Android file-open support
         run: git apply patches/open-intent.patch
 
+      - name: Apply conversion diagnostics and BufferOverflow fix
+        run: git apply patches/conversion-diagnostics.patch
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
