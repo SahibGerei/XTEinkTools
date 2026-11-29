@@ -125,7 +125,7 @@ rep('''            } else {
                 LazyColumn(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item {
                         Text(selected.title''')
-rep('private suspend fun saveConverted(','''}\n\nprivate fun collectBatchArchives(activity: Activity, treeUri: Uri): List<Uri> {
+rep('private suspend fun saveConverted(','''private fun collectBatchArchives(activity: Activity, treeUri: Uri): List<Uri> {
     val root = DocumentFile.fromTreeUri(activity, treeUri) ?: error("Папка источника недоступна")
     val found = mutableListOf<Uri>()
     fun walk(dir: DocumentFile) {
