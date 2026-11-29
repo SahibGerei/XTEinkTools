@@ -174,3 +174,4 @@ jobs:
             release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha.apk
             release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha-unsigned.apk
           fail_on_unmatched_files: true
+          overwrite_files: true
