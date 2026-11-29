@@ -58,6 +58,9 @@ jobs:
           path.write_text(source.replace(old, new))
           PY
 
+      - name: Apply redesigned UI, preview and automatic XTEink saving
+        run: git apply patches/new-workflow-preview.patch
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
