@@ -39,6 +39,17 @@ jobs:
           tar -xzf project-source.tar.gz -C /tmp
           cp -a /tmp/XTEinkTools/. .
 
+      - name: Upload restored source for maintenance
+        uses: actions/upload-artifact@v6
+        with:
+          name: XTEinkTools-source-snapshot
+          path: |
+            app/src/main/**
+            app/build.gradle.kts
+            build.gradle.kts
+            settings.gradle.kts
+            gradle.properties
+
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
