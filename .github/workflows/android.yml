@@ -70,6 +70,9 @@ jobs:
       - name: Add zoomable comic and panel previews
         run: git apply patches/panel-preview-zoom.patch
 
+      - name: Fix panel preview bitmap lifecycle and cache analysis
+        run: git apply patches/panel-preview-performance-fix.patch
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
