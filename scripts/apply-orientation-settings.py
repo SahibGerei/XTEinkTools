@@ -59,6 +59,9 @@ cache_new = 'val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}|${orientat
 if cache_old in s:
     s = s.replace(cache_old, cache_new, 1)
 
+panel_match = re.search(r'fun panelGallery\(([^)]*)\)', s)
+if not panel_match:
+    raise SystemExit("Could not relocate panelGallery declaration")
 panel_params = panel_match.group(1)
 if "orientation: String" not in panel_params:
     if "selectedIndex: Int" not in panel_params:
