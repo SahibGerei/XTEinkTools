@@ -17,14 +17,14 @@
  
 -    fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int): ComicGallery {
 +    fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int, onProgress: (String) -> Unit = {}): ComicGallery {
-+        val cacheKey = "\${uri}|\${mode}|\${dither}|\${readingOrder}".hashCode().toUInt().toString(16)
++        val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}".hashCode().toUInt().toString(16)
 +        val cacheDir = File(ctx.cacheDir, "panel-gallery-cache-$cacheKey")
 +        val complete = File(cacheDir, "complete")
 +        if (complete.exists()) {
 +            val thumbs = cacheDir.listFiles { f -> f.name.startsWith("thumb-") && f.extension == "jpg" }?.sortedBy { it.name }
 +                ?.mapNotNull { BitmapFactory.decodeFile(it.absolutePath) }.orEmpty()
-+            val page = File(cacheDir, "page-\${selectedIndex.toString().padStart(5, '0')}.jpg")
-+            onProgress("Предпросмотр из кэша · \${thumbs.size} панелей")
++            val page = File(cacheDir, "page-${selectedIndex.toString().padStart(5, '0')}.jpg")
++            onProgress("Предпросмотр из кэша · ${thumbs.size} панелей")
 +            return ComicGallery(thumbs, if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null)
 +        }
 +        cacheDir.deleteRecursively()
@@ -37,9 +37,9 @@
                          panels.forEachIndexed { index, panel ->
                              val rendered = renderPreview(panel, mode, dither, "Fit / white margins")
 -                            thumbnails.add(Bitmap.createScaledBitmap(rendered, 72, 120, true))
-+                            FileOutputStream(File(cacheDir, "page-\${index.toString().padStart(5, '0')}.jpg")).use { rendered.compress(Bitmap.CompressFormat.JPEG, 88, it) }
++                            FileOutputStream(File(cacheDir, "page-${index.toString().padStart(5, '0')}.jpg")).use { rendered.compress(Bitmap.CompressFormat.JPEG, 88, it) }
 +                            val thumb = Bitmap.createScaledBitmap(rendered, 72, 120, true)
-+                            FileOutputStream(File(cacheDir, "thumb-\${index.toString().padStart(5, '0')}.jpg")).use { thumb.compress(Bitmap.CompressFormat.JPEG, 82, it) }
++                            FileOutputStream(File(cacheDir, "thumb-${index.toString().padStart(5, '0')}.jpg")).use { thumb.compress(Bitmap.CompressFormat.JPEG, 82, it) }
 +                            thumbnails.add(thumb)
                              if (index == selectedIndex) selected = rendered else rendered.recycle()
 -                            if (panel !== source) panel.recycle()
@@ -50,7 +50,7 @@
                      }
                  }
 +                File(cacheDir, "complete").writeText(thumbnails.size.toString())
-+                onProgress("Найдено панелей: \${thumbnails.size}")
++                onProgress("Найдено панелей: ${thumbnails.size}")
                  return ComicGallery(thumbnails, selected)
              }
              val files = dir.walkTopDown().filter { it.isFile && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
@@ -64,9 +64,9 @@
                  panels.forEach { panel ->
                      val rendered = renderPreview(panel, mode, dither, "Fit / white margins")
 -                    thumbnails.add(Bitmap.createScaledBitmap(rendered, 72, 120, true))
-+                    FileOutputStream(File(cacheDir, "page-\${index.toString().padStart(5, '0')}.jpg")).use { rendered.compress(Bitmap.CompressFormat.JPEG, 88, it) }
++                    FileOutputStream(File(cacheDir, "page-${index.toString().padStart(5, '0')}.jpg")).use { rendered.compress(Bitmap.CompressFormat.JPEG, 88, it) }
 +                    val thumb = Bitmap.createScaledBitmap(rendered, 72, 120, true)
-+                    FileOutputStream(File(cacheDir, "thumb-\${index.toString().padStart(5, '0')}.jpg")).use { thumb.compress(Bitmap.CompressFormat.JPEG, 82, it) }
++                    FileOutputStream(File(cacheDir, "thumb-${index.toString().padStart(5, '0')}.jpg")).use { thumb.compress(Bitmap.CompressFormat.JPEG, 82, it) }
 +                    thumbnails.add(thumb)
                      if (index == selectedIndex) selected = rendered else rendered.recycle()
 -                    if (panel !== source) panel.recycle()
@@ -76,7 +76,7 @@
                  }
 -                source.recycle()
 +                if (!source.isRecycled) source.recycle()
-+                onProgress("Страница \${fileIndex + 1} / \${files.size} · панелей: $index")
++                onProgress("Страница ${fileIndex + 1} / ${files.size} · панелей: $index")
              }
 +            File(cacheDir, "complete").writeText(index.toString())
          } finally { dir.deleteRecursively() }
