@@ -119,13 +119,13 @@ rep('''            } else {
                         }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(if (batchRunning) "Обработка…" else "Начать пакетную конвертацию") }
                     }
                     if (batchRunning) item { OutlinedButton(onClick = { batchJob?.cancel() }, modifier = Modifier.fillMaxWidth()) { Text("Остановить после текущего файла") } }
-                    if (batchLog.isNotEmpty()) item { Text(batchLog.joinToString("\n"), style = MaterialTheme.typography.bodySmall) }
+                    if (batchLog.isNotEmpty()) item { Text(batchLog.joinToString("\\n"), style = MaterialTheme.typography.bodySmall) }
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item {
                         Text(selected.title''')
-rep('private suspend fun saveConverted(','''private fun collectBatchArchives(activity: Activity, treeUri: Uri): List<Uri> {
+rep('private suspend fun saveConverted(','''}\n\nprivate fun collectBatchArchives(activity: Activity, treeUri: Uri): List<Uri> {
     val root = DocumentFile.fromTreeUri(activity, treeUri) ?: error("Папка источника недоступна")
     val found = mutableListOf<Uri>()
     fun walk(dir: DocumentFile) {
