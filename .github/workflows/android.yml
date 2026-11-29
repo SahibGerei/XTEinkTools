@@ -61,6 +61,9 @@ jobs:
       - name: Apply redesigned UI, preview and automatic XTEink saving
         run: git apply patches/new-workflow-preview.patch
 
+      - name: Add comic page gallery and image pan/zoom preview
+        run: git apply patches/comic-gallery-image-transform.patch
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
