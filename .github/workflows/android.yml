@@ -42,6 +42,9 @@ jobs:
       - name: Apply CBR support
         run: git apply patches/cbr-support.patch
 
+      - name: Apply Android file-open support
+        run: git apply patches/open-intent.patch
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
