@@ -76,6 +76,9 @@ jobs:
       - name: Add portrait and landscape reading settings
         run: python3 scripts/apply-orientation-settings.py
 
+      - name: Add batch conversion workflow
+        run: python3 scripts/apply-batch-processing.py
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
