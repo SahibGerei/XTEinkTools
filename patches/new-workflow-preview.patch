@@ -1,0 +1,422 @@
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -19,6 +19,14 @@
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.text.font.FontWeight
++import androidx.documentfile.provider.DocumentFile
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.items
+ import androidx.compose.foundation.rememberScrollState
+@@ -26,6 +34,7 @@
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color as ComposeColor
+ import androidx.compose.ui.unit.dp
+ import androidx.lifecycle.lifecycleScope
+ import kotlinx.coroutines.Dispatchers
+@@ -94,92 +103,232 @@
+     var split by remember { mutableStateOf("Off") }
+     var fps by remember { mutableStateOf("1.0") }
+     var url by remember { mutableStateOf("") }
+-    var status by remember { mutableStateOf("Выберите инструмент и исходный файл") }
++    var status by remember { mutableStateOf("Выберите формат исходного файла") }
+     var busy by remember { mutableStateOf(false) }
+     var chosenUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+-    var exportUri by remember { mutableStateOf<Uri?>(null) }
++    var screen by remember { mutableStateOf("home") }
++    var preview by remember { mutableStateOf<Bitmap?>(null) }
++    var savedFolder by remember { mutableStateOf(activity.getSharedPreferences("xteink", Context.MODE_PRIVATE).getString("output_tree", null)?.let(Uri::parse)) }
++    var pendingSave by remember { mutableStateOf(false) }
++    val scope = rememberCoroutineScope()
++
++    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
++        if (uris.isNotEmpty()) {
++            chosenUris = uris
++            screen = "settings"
++            status = "Выбрано файлов: ${uris.size}"
++        }
++    }
++
++    fun beginPick(tool: Tool) {
++        selected = tool
++        chosenUris = emptyList()
++        status = tool.detail
++        if (tool.kind == "web") {
++            screen = "settings"
++        } else {
++            val mime = when (tool.kind) {
++                "pdf" -> arrayOf("application/pdf")
++                "image" -> arrayOf("image/*")
++                "video" -> arrayOf("video/*")
++                "compress" -> arrayOf("application/octet-stream", "*/*")
++                else -> arrayOf("*/*")
++            }
++            pick.launch(mime)
++        }
++    }
++
++    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
++        if (tree == null) pendingSave = false
++        if (tree != null) {
++            try {
++                activity.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
++                savedFolder = tree
++                activity.getSharedPreferences("xteink", Context.MODE_PRIVATE).edit().putString("output_tree", tree.toString()).apply()
++                status = "Папка XTEink выбрана."
++                if (pendingSave) {
++                    pendingSave = false
++                    scope.launch {
++                        busy = true
++                        try {
++                            val message = withContext(Dispatchers.IO) { saveConverted(activity, tree, selected, chosenUris, mode, dither, scale, split, fps, url) }
++                            status = message
++                        } catch (e: Exception) {
++                            status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
++                        } finally { busy = false }
++                    }
++                }
++            } catch (e: Exception) { status = "Не удалось сохранить доступ к папке: ${e.message}" }
++        }
++    }
++
++    fun saveToXteink() {
++        if (busy) return
++        if (savedFolder == null) { pendingSave = true; treePicker.launch(null) }
++        else scope.launch {
++            busy = true
++            try {
++                status = withContext(Dispatchers.IO) { saveConverted(activity, savedFolder!!, selected, chosenUris, mode, dither, scale, split, fps, url) }
++            } catch (e: Exception) {
++                status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
++            } finally { busy = false }
++        }
++    }
+ 
+     LaunchedEffect(incomingComicUri) {
+         incomingComicUri?.let { uri ->
+             selected = tools.first()
+             chosenUris = listOf(uri)
+-            status = "Файл открыт. Нажмите «Конвертировать и сохранить»."
++            screen = "settings"
++            status = "Файл открыт. Настройте конвертацию и сохраните результат."
+         }
+     }
+ 
+-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+-        chosenUris = uris
+-        if (uris.isNotEmpty()) status = "Выбрано файлов: ${uris.size}"
++    LaunchedEffect(chosenUris.firstOrNull(), selected.kind, mode, dither, scale, split, screen) {
++        val uri = chosenUris.firstOrNull()
++        if (screen == "settings" && uri != null && selected.kind != "web" && selected.kind != "compress") {
++            preview = null
++            preview = withContext(Dispatchers.IO) { runCatching { XteinkConverter.preview(activity, uri, selected.kind, mode, dither, scale, split) }.getOrNull() }
++        } else preview = null
+     }
+-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+-        exportUri = uri
+-        if (uri != null && (chosenUris.isNotEmpty() || selected.kind == "web")) {
+-            busy = true
+-            (activity as ComponentActivity).lifecycleScope.launch {
+-                try {
+-                    val msg = withContext(Dispatchers.IO) {
+-                        val resolver = activity.contentResolver
+-                        val out = resolver.openOutputStream(uri) ?: error("Не удалось открыть файл назначения")
+-                        out.use { stream ->
+-                            when (selected.kind) {
+-                                "compress" -> XteinkConverter.compress(activity, chosenUris.first(), stream)
+-                                "web" -> XteinkConverter.web(activity, url, stream, mode, dither)
+-                                "cbz" -> XteinkConverter.cbz(activity, chosenUris.first(), stream, mode, dither, scale, split)
+-                                "pdf" -> XteinkConverter.pdf(activity, chosenUris.first(), stream, mode, dither)
+-                                "image" -> XteinkConverter.images(activity, chosenUris, stream, mode, dither, scale)
+-                                "video" -> XteinkConverter.video(activity, chosenUris.first(), stream, mode, dither, fps.toDoubleOrNull() ?: 1.0)
+-                                "panel" -> XteinkConverter.panel(activity, chosenUris.first(), stream, mode, dither)
++
++    MaterialTheme {
++        Scaffold(
++            topBar = {
++                TopAppBar(
++                    title = { Text(if (screen == "home") "XTEink Tools" else "Настройки конвертации") },
++                    navigationIcon = { if (screen == "settings") IconButton(onClick = { screen = "home" }) { Text("‹", style = MaterialTheme.typography.headlineMedium) } }
++                )
++            }
++        ) { pad ->
++            if (screen == "home") {
++                LazyColumn(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
++                    item {
++                        Text("Что будем конвертировать?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
++                        Text("Выберите тип исходного файла", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                    }
++                    items(tools.chunked(2)) { pair ->
++                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++                            pair.forEach { tool ->
++                                ElevatedCard(onClick = { beginPick(tool) }, modifier = Modifier.weight(1f).heightIn(min = 132.dp)) {
++                                    Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                                        Text(when(tool.kind) { "cbz" -> "▤"; "pdf" -> "▧"; "image" -> "▣"; "video" -> "▶"; "web" -> "◎"; "compress" -> "◈"; else -> "▦" }, style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
++                                        Text(tool.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
++                                        Text(tool.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                    }
++                                }
+                             }
++                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                         }
+-                        "Готово. Файл сохранён."
+                     }
+-                    status = msg
+-                } catch (e: Exception) { status = "Ошибка: ${e.message ?: e.javaClass.simpleName}" }
+-                finally { busy = false }
+-            }
+-        }
+-    }
+-
+-    MaterialTheme {
+-        Scaffold(topBar = { TopAppBar(title = { Text("XTEink Tools", style = MaterialTheme.typography.titleLarge) }) }) { pad ->
+-            LazyColumn(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+-                item { Text("Инструменты", style = MaterialTheme.typography.titleMedium) }
+-                items(tools) { tool ->
+-                    ElevatedCard(onClick = { selected = tool; chosenUris = emptyList(); status = tool.detail }, modifier = Modifier.fillMaxWidth()) {
+-                        Column(Modifier.padding(14.dp)) {
+-                            Text(tool.title, style = MaterialTheme.typography.titleMedium)
+-                            Text(tool.detail, style = MaterialTheme.typography.bodySmall)
+-                            if (selected.kind == tool.kind) Text("Выбрано", color = MaterialTheme.colorScheme.primary)
++                    item {
++                        OutlinedCard(onClick = { treePicker.launch(savedFolder) }, modifier = Modifier.fillMaxWidth()) {
++                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
++                                Column(Modifier.weight(1f)) {
++                                    Text("Папка сохранения", fontWeight = FontWeight.SemiBold)
++                                    Text(if (savedFolder == null) "Не выбрана — потребуется выбрать один раз" else "XTEink — доступ сохранён", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                }
++                                Text("Изменить", color = MaterialTheme.colorScheme.primary)
++                            }
+                         }
+                     }
++                    item { Text("Файлы обрабатываются локально на устройстве. Целевой экран: 480 × 800.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                 }
+-                item { HorizontalDivider(); Text("Настройки", style = MaterialTheme.typography.titleMedium) }
+-                item { SettingDropdown("Формат", mode, listOf("1-bit XTC", "2-bit XTCH") + if (selected.kind == "image") listOf("1-bit BMP") else emptyList()) { mode = it } }
+-                item { SettingDropdown("Дизеринг", dither, listOf("Stucki", "Atkinson", "Floyd-Steinberg", "None")) { dither = it } }
+-                item { SettingDropdown("Масштабирование", scale, listOf("Fit / white margins", "Fill / crop", "Stretch")) { scale = it } }
+-                if (selected.kind == "cbz") item { SettingDropdown("Развороты", split, listOf("Off", "RTL", "LTR", "Manhwa strip")) { split = it } }
+-                if (selected.kind == "video") item { OutlinedTextField(fps, { fps = it }, label = { Text("FPS (например, 1.0)") }, modifier = Modifier.fillMaxWidth()) }
+-                if (selected.kind == "web") item { OutlinedTextField(url, { url = it }, label = { Text("URL страницы") }, modifier = Modifier.fillMaxWidth()) }
+-                item {
+-                    Button(onClick = {
+-                        val mime = when (selected.kind) { "cbz" -> arrayOf("*/*"); "pdf" -> arrayOf("application/pdf"); "image" -> arrayOf("image/*"); "video" -> arrayOf("video/*"); "compress" -> arrayOf("application/octet-stream", "*/*"); else -> arrayOf("*/*") }
+-                        pick.launch(mime)
+-                    }, modifier = Modifier.fillMaxWidth()) { Text(if (selected.kind == "image") "Выбрать изображения" else "Выбрать исходный файл") }
+-                }
+-                item { Text("${chosenUris.size} файлов выбрано", style = MaterialTheme.typography.bodySmall) }
+-                item {
+-                    Button(enabled = !busy && (chosenUris.isNotEmpty() || selected.kind == "web" && url.startsWith("https://")), onClick = {
+-                        val ext = when { selected.kind == "compress" -> ".xtcz"; selected.kind == "image" && mode == "1-bit BMP" -> ".bmp"; mode.startsWith("2") -> ".xtch"; else -> ".xtc" }
+-                        save.launch("XTEink_export$ext")
+-                    }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Обработка…" else "Конвертировать и сохранить") }
++            } else {
++                LazyColumn(Modifier.fillMaxSize().padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
++                    item {
++                        Text(selected.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
++                        Text(chosenUris.firstOrNull()?.let { XteinkConverter.displayName(activity, it) } ?: "Источник не выбран", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                    }
++                    item {
++                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
++                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                                Row(verticalAlignment = Alignment.CenterVertically) {
++                                    Text("Предпросмотр результата", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
++                                    Spacer(Modifier.weight(1f))
++                                    Text("480 × 800", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                }
++                                Box(Modifier.fillMaxWidth().height(300.dp).background(ComposeColor(0xFFE7E7E7), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
++                                    when {
++                                        preview != null -> Image(preview!!.asImageBitmap(), contentDescription = "Предпросмотр страницы после конвертации", modifier = Modifier.fillMaxHeight().padding(8.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
++                                        selected.kind == "compress" -> Text("Для сжатия предпросмотр не требуется")
++                                        selected.kind == "web" -> Text("Введите HTTPS-адрес ниже")
++                                        chosenUris.isEmpty() -> Text("Сначала выберите исходный файл")
++                                        else -> CircularProgressIndicator()
++                                    }
++                                }
++                                Text("Предпросмотр первой страницы с применёнными параметрами.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                            }
++                        }
++                    }
++                    if (selected.kind == "web") item { OutlinedTextField(url, { url = it }, label = { Text("HTTPS-адрес страницы") }, modifier = Modifier.fillMaxWidth()) }
++                    item { SettingDropdown("Формат результата", mode, listOf("1-bit XTC", "2-bit XTCH") + if (selected.kind == "image") listOf("1-bit BMP") else emptyList()) { mode = it } }
++                    item { SettingDropdown("Дизеринг", dither, listOf("Stucki", "Atkinson", "Floyd-Steinberg", "None")) { dither = it } }
++                    if (selected.kind in listOf("cbz", "image")) item { SettingDropdown("Масштабирование", scale, listOf("Fit / white margins", "Fill / crop", "Stretch")) { scale = it } }
++                    if (selected.kind == "cbz") item { SettingDropdown("Развороты", split, listOf("Off", "RTL", "LTR", "Manhwa strip")) { split = it } }
++                    if (selected.kind == "video") item { OutlinedTextField(fps, { fps = it }, label = { Text("FPS (например, 1.0)") }, modifier = Modifier.fillMaxWidth()) }
++                    item {
++                        OutlinedCard(onClick = { treePicker.launch(savedFolder) }, modifier = Modifier.fillMaxWidth()) {
++                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
++                                Column(Modifier.weight(1f)) {
++                                    Text("Папка назначения: XTEink", fontWeight = FontWeight.SemiBold)
++                                    Text(if (savedFolder == null) "Выбрать папку при первом сохранении" else "Папка уже выбрана", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                }
++                                Text("Изменить", color = MaterialTheme.colorScheme.primary)
++                            }
++                        }
++                    }
++                    item {
++                        Button(onClick = { saveToXteink() }, enabled = !busy && (chosenUris.isNotEmpty() || selected.kind == "web" && url.startsWith("https://")), modifier = Modifier.fillMaxWidth().height(52.dp)) {
++                            Text(if (busy) "Конвертация…" else "Конвертировать и сохранить в XTEink")
++                        }
++                    }
++                    item { Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+                 }
+-                item { Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+-                item { Text("Размер целевого экрана: 480 × 800. Работает локально на устройстве.", style = MaterialTheme.typography.bodySmall) }
+             }
+         }
+     }
+ }
+ 
++private suspend fun saveConverted(
++    activity: Activity, treeUri: Uri, selected: Tool, uris: List<Uri>, mode: String,
++    dither: String, scale: String, split: String, fps: String, url: String
++): String {
++    require(uris.isNotEmpty() || selected.kind == "web") { "Сначала выберите исходный файл" }
++    val root = DocumentFile.fromTreeUri(activity, treeUri) ?: error("Папка XTEink недоступна")
++    require(root.canWrite()) { "Нет разрешения на запись в папку XTEink" }
++    val extension = when {
++        selected.kind == "compress" -> ".xtcz"
++        selected.kind == "image" && mode == "1-bit BMP" -> ".bmp"
++        mode.startsWith("2") -> ".xtch"
++        else -> ".xtc"
++    }
++    val original = uris.firstOrNull()?.let { XteinkConverter.displayName(activity, it) } ?: "WebPage"
++    val base = original.substringBeforeLast('.', original).ifBlank { "XTEink_export" }
++    var outputName = base + extension
++    var suffix = 2
++    while (root.findFile(outputName) != null) { outputName = "$base ($suffix)$extension"; suffix++ }
++    val output = root.createFile("application/octet-stream", outputName) ?: error("Не удалось создать файл $outputName")
++    try {
++        val stream = activity.contentResolver.openOutputStream(output.uri, "w") ?: error("Не удалось открыть выходной файл")
++        stream.use {
++            when (selected.kind) {
++                "compress" -> XteinkConverter.compress(activity, uris.first(), it)
++                "web" -> XteinkConverter.web(activity, url, it, mode, dither)
++                "cbz" -> XteinkConverter.cbz(activity, uris.first(), it, mode, dither, scale, split)
++                "pdf" -> XteinkConverter.pdf(activity, uris.first(), it, mode, dither)
++                "image" -> XteinkConverter.images(activity, uris, it, mode, dither, scale)
++                "video" -> XteinkConverter.video(activity, uris.first(), it, mode, dither, fps.toDoubleOrNull() ?: 1.0)
++                "panel" -> XteinkConverter.panel(activity, uris.first(), it, mode, dither)
++            }
++        }
++        "Готово: $outputName сохранён в папку XTEink."
++    } catch (e: Exception) {
++        output.delete()
++        throw e
++    }
++}
++
+ @Composable
+ private fun SettingDropdown(label: String, value: String, options: List<String>, onChange: (String) -> Unit) {
+     var expanded by remember { mutableStateOf(false) }
+@@ -195,7 +344,7 @@
+ }
+ 
+ private object XteinkConverter {
+-    private fun queryDisplayName(ctx: Context, uri: Uri): String {
++    fun displayName(ctx: Context, uri: Uri): String {
+         ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+             if (cursor.moveToFirst()) {
+                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+@@ -207,7 +356,7 @@
+ 
+     fun cbz(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, scale: String, split: String) {
+         val images = mutableListOf<Bitmap>()
+-        val displayName = queryDisplayName(ctx, uri).lowercase()
++        val displayName = displayName(ctx, uri).lowercase()
+         if (displayName.endsWith(".cbr") || displayName.endsWith(".rar")) {
+             val extractionDir = File(ctx.cacheDir, "cbr-${System.nanoTime()}")
+             check(extractionDir.mkdirs()) { "Не удалось создать временную папку для CBR" }
+@@ -252,6 +401,82 @@
+         writeBook(out, pages, mode, dither, scale)
+     }
+ 
++    fun preview(ctx: Context, uri: Uri, kind: String, mode: String, dither: String, scale: String, split: String): Bitmap? {
++        val source = when (kind) {
++            "cbz" -> previewComicPage(ctx, uri)
++            "pdf" -> {
++                val fd = ctx.contentResolver.openFileDescriptor(uri, "r") ?: return null
++                PdfRenderer(fd).use { renderer ->
++                    if (renderer.pageCount == 0) null else renderer.openPage(0).use { page ->
++                        val w = 960; val h = (w.toFloat() * page.height / page.width).toInt()
++                        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
++                    }
++                }
++            }
++            "image" -> ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
++            "video" -> MediaMetadataRetriever().let { retriever ->
++                try { retriever.setDataSource(ctx, uri); retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
++                finally { retriever.release() }
++            }
++            "panel" -> ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }?.let { detectPanels(it).firstOrNull() }
++            else -> null
++        } ?: return null
++        val page = when {
++            kind == "cbz" && (split == "RTL" || split == "LTR") && source.width > source.height * 1.15f -> {
++                val half = source.width / 2
++                Bitmap.createBitmap(source, if (split == "RTL") half else 0, 0, half, source.height)
++            }
++            kind == "cbz" && split == "Manhwa strip" && source.height > OUT_H * 1.4f -> {
++                val step = (source.width * OUT_H.toFloat() / OUT_W).toInt().coerceAtLeast(1)
++                Bitmap.createBitmap(source, 0, 0, source.width, min(step, source.height))
++            }
++            else -> source
++        }
++        val prepared = prepare(page, scale)
++        val is2 = mode.startsWith("2")
++        val pixels = IntArray(OUT_W * OUT_H)
++        prepared.getPixels(pixels, 0, OUT_W, 0, 0, OUT_W, OUT_H)
++        val gray = IntArray(pixels.size) { i ->
++            val c = pixels[i]
++            (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
++        }
++        if (dither != "None") diffuse(gray, OUT_W, OUT_H, if (is2) 4 else 2, dither)
++        val outputPixels = IntArray(gray.size) { i ->
++            val value = if (is2) {
++                when { gray[i] < 42 -> 0; gray[i] < 127 -> 85; gray[i] < 212 -> 170; else -> 255 }
++            } else if (gray[i] >= 128) 255 else 0
++            Color.rgb(value, value, value)
++        }
++        return Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888).also { it.setPixels(outputPixels, 0, OUT_W, 0, 0, OUT_W, OUT_H) }
++    }
++
++    private fun previewComicPage(ctx: Context, uri: Uri): Bitmap? {
++        val name = displayName(ctx, uri).lowercase()
++        if (name.endsWith(".cbr") || name.endsWith(".rar")) {
++            val dir = File(ctx.cacheDir, "preview-cbr-${System.nanoTime()}")
++            check(dir.mkdirs()) { "Не удалось создать временную папку предпросмотра" }
++            return try {
++                ctx.contentResolver.openInputStream(uri)?.use { Junrar.extract(it, dir) }
++                val first = dir.walkTopDown().filter { it.isFile && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
++                    .sortedBy { it.relativeTo(dir).path.lowercase() }.firstOrNull()
++                first?.let { BitmapFactory.decodeFile(it.absolutePath) }
++            } finally { dir.deleteRecursively() }
++        }
++        return ctx.contentResolver.openInputStream(uri)?.use { input ->
++            ZipInputStream(BufferedInputStream(input)).use zipLoop@ { zip ->
++                while (true) {
++                    val entry = zip.nextEntry ?: break
++                    if (!entry.isDirectory && entry.name.substringAfterLast('.', "").lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif")) {
++                        val bitmap = BitmapFactory.decodeStream(zip)
++                        if (bitmap != null) return@zipLoop bitmap
++                    }
++                    zip.closeEntry()
++                }
++                null
++            }
++        }
++    }
++
+     fun pdf(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String) {
+         val fd = ctx.contentResolver.openFileDescriptor(uri, "r") ?: error("Не удалось открыть PDF")
+         val pages = mutableListOf<Bitmap>()
