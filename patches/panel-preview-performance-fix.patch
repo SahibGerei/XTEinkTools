@@ -1,0 +1,93 @@
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -223,8 +223,9 @@
+             preview = gallery?.selectedPage
+         } else if (screen == "settings" && uri != null && selected.kind == "panel") {
+             preview = null
++            status = "Распаковка архива и анализ панелей…"
+             val gallery = withContext(Dispatchers.IO) {
+-                runCatching { XteinkConverter.panelGallery(activity, uri, mode, dither, panelOrder, panelIndex) }.getOrNull()
++                runCatching { XteinkConverter.panelGallery(activity, uri, mode, dither, panelOrder, panelIndex) { message -> status = message } }.getOrNull()
+             }
+             panelThumbnails = gallery?.thumbnails.orEmpty()
+             preview = gallery?.selectedPage
+@@ -621,7 +622,19 @@
+         return ComicGallery(thumbnails, selected)
+     }
+ 
+-    fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int): ComicGallery {
++    fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int, onProgress: (String) -> Unit = {}): ComicGallery {
++        val cacheKey = "\${uri}|\${mode}|\${dither}|\${readingOrder}".hashCode().toUInt().toString(16)
++        val cacheDir = File(ctx.cacheDir, "panel-gallery-cache-$cacheKey")
++        val complete = File(cacheDir, "complete")
++        if (complete.exists()) {
++            val thumbs = cacheDir.listFiles { f -> f.name.startsWith("thumb-") && f.extension == "jpg" }?.sortedBy { it.name }
++                ?.mapNotNull { BitmapFactory.decodeFile(it.absolutePath) }.orEmpty()
++            val page = File(cacheDir, "page-\${selectedIndex.toString().padStart(5, '0')}.jpg")
++            onProgress("Предпросмотр из кэша · \${thumbs.size} панелей")
++            return ComicGallery(thumbs, if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null)
++        }
++        cacheDir.deleteRecursively()
++        check(cacheDir.mkdirs()) { "Не удалось создать кэш предпросмотра" }
+         val thumbnails = mutableListOf<Bitmap>()
+         var selected: Bitmap? = null
+         val name = displayName(ctx, uri).lowercase()
+@@ -649,30 +662,41 @@
+                         val panels = detectPanels(source, readingOrder.startsWith("Манга"))
+                         panels.forEachIndexed { index, panel ->
+                             val rendered = renderPreview(panel, mode, dither, "Fit / white margins")
+-                            thumbnails.add(Bitmap.createScaledBitmap(rendered, 72, 120, true))
++                            FileOutputStream(File(cacheDir, "page-\${index.toString().padStart(5, '0')}.jpg")).use { rendered.compress(Bitmap.CompressFormat.JPEG, 88, it) }
++                            val thumb = Bitmap.createScaledBitmap(rendered, 72, 120, true)
++                            FileOutputStream(File(cacheDir, "thumb-\${index.toString().padStart(5, '0')}.jpg")).use { thumb.compress(Bitmap.CompressFormat.JPEG, 82, it) }
++                            thumbnails.add(thumb)
+                             if (index == selectedIndex) selected = rendered else rendered.recycle()
+-                            if (panel !== source) panel.recycle()
++                            if (panel !== source && !panel.isRecycled) panel.recycle()
+                         }
+-                        source.recycle()
++                        if (!source.isRecycled) source.recycle()
+                     }
+                 }
++                File(cacheDir, "complete").writeText(thumbnails.size.toString())
++                onProgress("Найдено панелей: \${thumbnails.size}")
+                 return ComicGallery(thumbnails, selected)
+             }
+             val files = dir.walkTopDown().filter { it.isFile && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
+                 .sortedBy { it.relativeTo(dir).path.lowercase() }.toList()
+             var index = 0
+-            files.forEach { file ->
+-                val source = BitmapFactory.decodeFile(file.absolutePath) ?: return@forEach
++            files.forEachIndexed { fileIndex, file ->
++                val source = BitmapFactory.decodeFile(file.absolutePath) ?: return@forEachIndexed
+                 val panels = detectPanels(source, readingOrder.startsWith("Манга"))
+                 panels.forEach { panel ->
+                     val rendered = renderPreview(panel, mode, dither, "Fit / white margins")
+-                    thumbnails.add(Bitmap.createScaledBitmap(rendered, 72, 120, true))
++                    FileOutputStream(File(cacheDir, "page-\${index.toString().padStart(5, '0')}.jpg")).use { rendered.compress(Bitmap.CompressFormat.JPEG, 88, it) }
++                    val thumb = Bitmap.createScaledBitmap(rendered, 72, 120, true)
++                    FileOutputStream(File(cacheDir, "thumb-\${index.toString().padStart(5, '0')}.jpg")).use { thumb.compress(Bitmap.CompressFormat.JPEG, 82, it) }
++                    thumbnails.add(thumb)
+                     if (index == selectedIndex) selected = rendered else rendered.recycle()
+-                    if (panel !== source) panel.recycle()
++                    if (panel !== source && !panel.isRecycled) panel.recycle()
+                     index++
++                    if (index % 10 == 0) onProgress("Найдено панелей: $index")
+                 }
+-                source.recycle()
++                if (!source.isRecycled) source.recycle()
++                onProgress("Страница \${fileIndex + 1} / \${files.size} · панелей: $index")
+             }
++            File(cacheDir, "complete").writeText(index.toString())
+         } finally { dir.deleteRecursively() }
+         return ComicGallery(thumbnails, selected)
+     }
+@@ -852,7 +876,7 @@
+         val sample = Bitmap.createScaledBitmap(src, min(src.width, 900), min(src.height, 1600), true)
+         val w = sample.width; val h = sample.height
+         val px = IntArray(w * h); sample.getPixels(px, 0, w, 0, 0, w, h)
+-        sample.recycle()
++        if (sample !== src && !sample.isRecycled) sample.recycle()
+         fun gutterRow(y: Int): Boolean {
+             var light = 0; var dark = 0
+             for (x in 0 until w) { val c = px[y*w+x]; val g = (Color.red(c)*299 + Color.green(c)*587 + Color.blue(c)*114)/1000; if (g >= 244) light++; if (g <= 18) dark++ }
