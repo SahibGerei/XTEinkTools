@@ -1,0 +1,312 @@
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -20,6 +20,10 @@
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.foundation.Image
++import androidx.compose.foundation.gestures.detectTransformGestures
++import androidx.compose.foundation.lazy.LazyRow
++import androidx.compose.foundation.lazy.itemsIndexed
++import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.shape.RoundedCornerShape
+@@ -83,6 +87,7 @@
+ }
+ 
+ private data class Tool(val title: String, val detail: String, val kind: String)
++private data class ComicGallery(val thumbnails: List<Bitmap>, val selectedPage: Bitmap?)
+ private val tools = listOf(
+     Tool("CBZ / CBR → XTC / XTCH", "Комиксы и манга из ZIP/CBZ и RAR/CBR; развороты, RTL/LTR, manhwa", "cbz"),
+     Tool("PDF → XTC / XTCH", "Страницы PDF через системный PDF renderer", "pdf"),
+@@ -108,6 +113,11 @@
+     var chosenUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+     var screen by remember { mutableStateOf("home") }
+     var preview by remember { mutableStateOf<Bitmap?>(null) }
++    var comicThumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
++    var comicPageIndex by remember { mutableIntStateOf(0) }
++    var imageZoom by remember { mutableFloatStateOf(1f) }
++    var imagePanX by remember { mutableFloatStateOf(0f) }
++    var imagePanY by remember { mutableFloatStateOf(0f) }
+     var savedFolder by remember { mutableStateOf(activity.getSharedPreferences("xteink", Context.MODE_PRIVATE).getString("output_tree", null)?.let(Uri::parse)) }
+     var pendingSave by remember { mutableStateOf(false) }
+     val scope = rememberCoroutineScope()
+@@ -115,6 +125,8 @@
+     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+         if (uris.isNotEmpty()) {
+             chosenUris = uris
++            comicPageIndex = 0
++            imageZoom = 1f; imagePanX = 0f; imagePanY = 0f
+             screen = "settings"
+             status = "Выбрано файлов: ${uris.size}"
+         }
+@@ -123,6 +135,8 @@
+     fun beginPick(tool: Tool) {
+         selected = tool
+         chosenUris = emptyList()
++        comicPageIndex = 0
++        imageZoom = 1f; imagePanX = 0f; imagePanY = 0f
+         status = tool.detail
+         if (tool.kind == "web") {
+             screen = "settings"
+@@ -151,7 +165,7 @@
+                     scope.launch {
+                         busy = true
+                         try {
+-                            val message = withContext(Dispatchers.IO) { saveConverted(activity, tree, selected, chosenUris, mode, dither, scale, split, fps, url) }
++                            val message = withContext(Dispatchers.IO) { saveConverted(activity, tree, selected, chosenUris, mode, dither, scale, split, fps, url, imageZoom, imagePanX, imagePanY) }
+                             status = message
+                         } catch (e: Exception) {
+                             status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
+@@ -168,7 +182,7 @@
+         else scope.launch {
+             busy = true
+             try {
+-                status = withContext(Dispatchers.IO) { saveConverted(activity, savedFolder!!, selected, chosenUris, mode, dither, scale, split, fps, url) }
++                status = withContext(Dispatchers.IO) { saveConverted(activity, savedFolder!!, selected, chosenUris, mode, dither, scale, split, fps, url, imageZoom, imagePanX, imagePanY) }
+             } catch (e: Exception) {
+                 status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
+             } finally { busy = false }
+@@ -179,16 +193,26 @@
+         incomingComicUri?.let { uri ->
+             selected = tools.first()
+             chosenUris = listOf(uri)
++            comicPageIndex = 0
++            imageZoom = 1f; imagePanX = 0f; imagePanY = 0f
+             screen = "settings"
+             status = "Файл открыт. Настройте конвертацию и сохраните результат."
+         }
+     }
+ 
+-    LaunchedEffect(chosenUris.firstOrNull(), selected.kind, mode, dither, scale, split, screen) {
++    LaunchedEffect(chosenUris.firstOrNull(), selected.kind, mode, dither, scale, split, screen, comicPageIndex, imageZoom, imagePanX, imagePanY) {
+         val uri = chosenUris.firstOrNull()
+-        if (screen == "settings" && uri != null && selected.kind != "web" && selected.kind != "compress") {
++        comicThumbnails = emptyList()
++        if (screen == "settings" && uri != null && selected.kind == "cbz") {
+             preview = null
+-            preview = withContext(Dispatchers.IO) { runCatching { XteinkConverter.preview(activity, uri, selected.kind, mode, dither, scale, split) }.getOrNull() }
++            val gallery = withContext(Dispatchers.IO) {
++                runCatching { XteinkConverter.comicGallery(activity, uri, mode, dither, scale, split, comicPageIndex) }.getOrNull()
++            }
++            comicThumbnails = gallery?.thumbnails.orEmpty()
++            preview = gallery?.selectedPage
++        } else if (screen == "settings" && uri != null && selected.kind != "web" && selected.kind != "compress") {
++            preview = null
++            preview = withContext(Dispatchers.IO) { runCatching { XteinkConverter.preview(activity, uri, selected.kind, mode, dither, scale, split, imageZoom, imagePanX, imagePanY) }.getOrNull() }
+         } else preview = null
+     }
+ 
+@@ -248,16 +272,51 @@
+                                     Spacer(Modifier.weight(1f))
+                                     Text("480 × 800", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                 }
+-                                Box(Modifier.fillMaxWidth().height(300.dp).background(ComposeColor(0xFFE7E7E7), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
++                                Box(
++                                    Modifier.fillMaxWidth().height(300.dp)
++                                        .background(ComposeColor(0xFFE7E7E7), RoundedCornerShape(8.dp))
++                                        .then(if (selected.kind == "image") Modifier.pointerInput(selected.kind) {
++                                            detectTransformGestures { _, pan, zoomChange, _ ->
++                                                imageZoom = (imageZoom * zoomChange).coerceIn(0.5f, 4f)
++                                                val pxPerOutputPixel = 300f / OUT_H
++                                                imagePanX = (imagePanX + pan.x / pxPerOutputPixel).coerceIn(-OUT_W.toFloat(), OUT_W.toFloat())
++                                                imagePanY = (imagePanY + pan.y / pxPerOutputPixel).coerceIn(-OUT_H.toFloat(), OUT_H.toFloat())
++                                            }
++                                        } else Modifier),
++                                    contentAlignment = Alignment.Center
++                                ) {
+                                     when {
+-                                        preview != null -> Image(preview!!.asImageBitmap(), contentDescription = "Предпросмотр страницы после конвертации", modifier = Modifier.fillMaxHeight().padding(8.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
++                                        preview != null -> Image(preview!!.asImageBitmap(), contentDescription = "Предпросмотр после конвертации", modifier = Modifier.fillMaxHeight().padding(8.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                                         selected.kind == "compress" -> Text("Для сжатия предпросмотр не требуется")
+                                         selected.kind == "web" -> Text("Введите HTTPS-адрес ниже")
+                                         chosenUris.isEmpty() -> Text("Сначала выберите исходный файл")
+                                         else -> CircularProgressIndicator()
+                                     }
+                                 }
+-                                Text("Предпросмотр первой страницы с применёнными параметрами.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                if (selected.kind == "cbz" && comicThumbnails.isNotEmpty()) {
++                                    Row(verticalAlignment = Alignment.CenterVertically) {
++                                        Text("Страницы: ${comicThumbnails.size}", style = MaterialTheme.typography.labelMedium)
++                                        Spacer(Modifier.weight(1f))
++                                        Text("${comicPageIndex + 1} / ${comicThumbnails.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
++                                    }
++                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                                        itemsIndexed(comicThumbnails) { index, thumbnail ->
++                                            ElevatedCard(onClick = { comicPageIndex = index }, modifier = Modifier.width(72.dp).height(112.dp), colors = CardDefaults.elevatedCardColors(containerColor = if (index == comicPageIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
++                                                Image(thumbnail.asImageBitmap(), contentDescription = "Страница ${index + 1}", modifier = Modifier.fillMaxSize().padding(3.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
++                                            }
++                                        }
++                                    }
++                                }
++                                if (selected.kind == "image") {
++                                    Row(verticalAlignment = Alignment.CenterVertically) {
++                                        Text("Масштаб: ${(imageZoom * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
++                                        Spacer(Modifier.weight(1f))
++                                        TextButton(onClick = { imageZoom = 1f; imagePanX = 0f; imagePanY = 0f }) { Text("Сбросить положение") }
++                                    }
++                                    Text("Перемещайте изображение одним пальцем и масштабируйте двумя.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                } else {
++                                    Text(if (selected.kind == "cbz") "Выберите миниатюру, чтобы посмотреть страницу после конвертации." else "Предпросмотр с применёнными параметрами конвертации.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                }
+                             }
+                         }
+                     }
+@@ -265,7 +324,7 @@
+                     item { SettingDropdown("Формат результата", mode, listOf("1-bit XTC", "2-bit XTCH") + if (selected.kind == "image") listOf("1-bit BMP") else emptyList()) { mode = it } }
+                     item { SettingDropdown("Дизеринг", dither, listOf("Stucki", "Atkinson", "Floyd-Steinberg", "None")) { dither = it } }
+                     if (selected.kind in listOf("cbz", "image")) item { SettingDropdown("Масштабирование", scale, listOf("Fit / white margins", "Fill / crop", "Stretch")) { scale = it } }
+-                    if (selected.kind == "cbz") item { SettingDropdown("Развороты", split, listOf("Off", "RTL", "LTR", "Manhwa strip")) { split = it } }
++                    if (selected.kind == "cbz") item { SettingDropdown("Развороты", split, listOf("Off", "RTL", "LTR", "Manhwa strip")) { split = it; comicPageIndex = 0 } }
+                     if (selected.kind == "video") item { OutlinedTextField(fps, { fps = it }, label = { Text("FPS (например, 1.0)") }, modifier = Modifier.fillMaxWidth()) }
+                     item {
+                         OutlinedCard(onClick = { treePicker.launch(savedFolder) }, modifier = Modifier.fillMaxWidth()) {
+@@ -292,7 +351,7 @@
+ 
+ private suspend fun saveConverted(
+     activity: Activity, treeUri: Uri, selected: Tool, uris: List<Uri>, mode: String,
+-    dither: String, scale: String, split: String, fps: String, url: String
++    dither: String, scale: String, split: String, fps: String, url: String, imageZoom: Float, imagePanX: Float, imagePanY: Float
+ ): String {
+     require(uris.isNotEmpty() || selected.kind == "web") { "Сначала выберите исходный файл" }
+     val selectedRoot = DocumentFile.fromTreeUri(activity, treeUri) ?: error("Выбранная папка недоступна")
+@@ -321,7 +380,7 @@
+                 "web" -> XteinkConverter.web(activity, url, it, mode, dither)
+                 "cbz" -> XteinkConverter.cbz(activity, uris.first(), it, mode, dither, scale, split)
+                 "pdf" -> XteinkConverter.pdf(activity, uris.first(), it, mode, dither)
+-                "image" -> XteinkConverter.images(activity, uris, it, mode, dither, scale)
++                "image" -> XteinkConverter.images(activity, uris, it, mode, dither, scale, imageZoom, imagePanX, imagePanY)
+                 "video" -> XteinkConverter.video(activity, uris.first(), it, mode, dither, fps.toDoubleOrNull() ?: 1.0)
+                 "panel" -> XteinkConverter.panel(activity, uris.first(), it, mode, dither)
+             }
+@@ -405,7 +464,7 @@
+         writeBook(out, pages, mode, dither, scale)
+     }
+ 
+-    fun preview(ctx: Context, uri: Uri, kind: String, mode: String, dither: String, scale: String, split: String): Bitmap? {
++    fun preview(ctx: Context, uri: Uri, kind: String, mode: String, dither: String, scale: String, split: String, zoom: Float = 1f, panX: Float = 0f, panY: Float = 0f): Bitmap? {
+         val source = when (kind) {
+             "cbz" -> previewComicPage(ctx, uri)
+             "pdf" -> {
+@@ -436,7 +495,7 @@
+             }
+             else -> source
+         }
+-        val prepared = prepare(page, scale)
++        val prepared = prepare(page, scale, if (kind == "image") zoom else 1f, if (kind == "image") panX else 0f, if (kind == "image") panY else 0f)
+         val is2 = mode.startsWith("2")
+         val pixels = IntArray(OUT_W * OUT_H)
+         prepared.getPixels(pixels, 0, OUT_W, 0, 0, OUT_W, OUT_H)
+@@ -454,6 +513,82 @@
+         return Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888).also { it.setPixels(outputPixels, 0, OUT_W, 0, 0, OUT_W, OUT_H) }
+     }
+ 
++    fun comicGallery(ctx: Context, uri: Uri, mode: String, dither: String, scale: String, split: String, selectedIndex: Int): ComicGallery {
++        val thumbnails = mutableListOf<Bitmap>()
++        var selected: Bitmap? = null
++        val name = displayName(ctx, uri).lowercase()
++        val dir = File(ctx.cacheDir, "comic-gallery-${System.nanoTime()}")
++        check(dir.mkdirs()) { "Не удалось создать временную папку предпросмотра" }
++        try {
++            if (name.endsWith(".cbr") || name.endsWith(".rar")) {
++                ctx.contentResolver.openInputStream(uri)?.use { Junrar.extract(it, dir) }
++            } else {
++                ctx.contentResolver.openInputStream(uri)?.use { input -> ZipInputStream(BufferedInputStream(input)).use { zip ->
++                    while (true) {
++                        val entry = zip.nextEntry ?: break
++                        if (!entry.isDirectory && entry.name.substringAfterLast('.', "").lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif")) {
++                            val target = File(dir, entry.name.replace('\\', '/'))
++                            val root = dir.canonicalPath + File.separator
++                            if (target.canonicalPath.startsWith(root)) {
++                                target.parentFile?.mkdirs()
++                                FileOutputStream(target).use { zip.copyTo(it) }
++                            }
++                        }
++                        zip.closeEntry()
++                    }
++                } } ?: error("Не удалось открыть CBZ")
++            }
++            val files = dir.walkTopDown().filter { it.isFile && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
++                .sortedBy { it.relativeTo(dir).path.lowercase() }.toList()
++            var pageIndex = 0
++            files.forEach { file ->
++                val source = BitmapFactory.decodeFile(file.absolutePath) ?: return@forEach
++                val pages = mutableListOf<Bitmap>()
++                if ((split == "RTL" || split == "LTR") && source.width > source.height * 1.15f) {
++                    val half = source.width / 2
++                    pages.add(Bitmap.createBitmap(source, if (split == "RTL") half else 0, 0, half, source.height))
++                    pages.add(Bitmap.createBitmap(source, if (split == "RTL") 0 else half, 0, source.width-half, source.height))
++                } else if (split == "Manhwa strip" && source.height > OUT_H * 1.4f) {
++                    val step = (source.width * OUT_H.toFloat() / OUT_W).toInt().coerceAtLeast(1)
++                    var top = 0
++                    while (top < source.height) {
++                        val height = min(step, source.height-top)
++                        pages.add(Bitmap.createBitmap(source, 0, top, source.width, height))
++                        if (top + height == source.height) break
++                        top += (step * 0.6f).toInt().coerceAtLeast(1)
++                    }
++                } else pages.add(source)
++                pages.forEach { page ->
++                    val rendered = renderPreview(page, mode, dither, scale)
++                    thumbnails.add(Bitmap.createScaledBitmap(rendered, 72, 120, true))
++                    if (pageIndex == selectedIndex) selected = rendered else rendered.recycle()
++                    if (page !== source) page.recycle()
++                    pageIndex++
++                }
++                source.recycle()
++            }
++        } finally { dir.deleteRecursively() }
++        return ComicGallery(thumbnails, selected)
++    }
++
++    private fun renderPreview(page: Bitmap, mode: String, dither: String, scale: String, zoom: Float = 1f, panX: Float = 0f, panY: Float = 0f): Bitmap {
++        val prepared = prepare(page, scale, zoom, panX, panY)
++        val is2 = mode.startsWith("2")
++        val pixels = IntArray(OUT_W * OUT_H)
++        prepared.getPixels(pixels, 0, OUT_W, 0, 0, OUT_W, OUT_H)
++        val gray = IntArray(pixels.size) { i ->
++            val c = pixels[i]
++            (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
++        }
++        if (dither != "None") diffuse(gray, OUT_W, OUT_H, if (is2) 4 else 2, dither)
++        val outputPixels = IntArray(gray.size) { i ->
++            val value = if (is2) when { gray[i] < 42 -> 0; gray[i] < 127 -> 85; gray[i] < 212 -> 170; else -> 255 }
++                else if (gray[i] >= 128) 255 else 0
++            Color.rgb(value, value, value)
++        }
++        return Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888).also { it.setPixels(outputPixels, 0, OUT_W, 0, 0, OUT_W, OUT_H) }
++    }
++
+     private fun previewComicPage(ctx: Context, uri: Uri): Bitmap? {
+         val name = displayName(ctx, uri).lowercase()
+         if (name.endsWith(".cbr") || name.endsWith(".rar")) {
+@@ -494,10 +629,10 @@
+         writeBook(out, pages, mode, dither, "Fit / white margins")
+     }
+ 
+-    fun images(ctx: Context, uris: List<Uri>, out: OutputStream, mode: String, dither: String, scale: String) {
++    fun images(ctx: Context, uris: List<Uri>, out: OutputStream, mode: String, dither: String, scale: String, zoom: Float = 1f, panX: Float = 0f, panY: Float = 0f) {
+         val pages = uris.mapNotNull { ctx.contentResolver.openInputStream(it)?.use { s -> BitmapFactory.decodeStream(s) } }
+         require(pages.isNotEmpty()) { "Не удалось прочитать изображения" }
+-        if (mode == "1-bit BMP") writeBmp(out, prepare(pages.first(), scale)) else writeBook(out, pages, mode, dither, scale)
++        if (mode == "1-bit BMP") writeBmp(out, prepare(pages.first(), scale, zoom, panX, panY)) else writeBook(out, pages.map { prepare(it, scale, zoom, panX, panY) }, mode, dither, "Stretch")
+     }
+ 
+     fun video(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, fps: Double) {
+@@ -632,12 +767,13 @@
+         out.write(header.array()); out.write(meta); out.write(index.toByteArray()); blobs.forEach { out.write(it) }
+     }
+ 
+-    private fun prepare(src: Bitmap, scale: String): Bitmap {
++    private fun prepare(src: Bitmap, scale: String, zoom: Float = 1f, panX: Float = 0f, panY: Float = 0f): Bitmap {
+         val b = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(Color.WHITE)
+         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+-        val factor = if (scale == "Stretch") 1f else if (scale == "Fill / crop") max(OUT_W.toFloat()/src.width, OUT_H.toFloat()/src.height) else min(OUT_W.toFloat()/src.width, OUT_H.toFloat()/src.height)
++        val baseFactor = if (scale == "Stretch") 1f else if (scale == "Fill / crop") max(OUT_W.toFloat()/src.width, OUT_H.toFloat()/src.height) else min(OUT_W.toFloat()/src.width, OUT_H.toFloat()/src.height)
++        val factor = baseFactor * zoom.coerceIn(0.5f, 4f)
+         val w = src.width*factor; val h = src.height*factor
+-        val left = (OUT_W-w)/2f; val top=(OUT_H-h)/2f
++        val left = (OUT_W-w)/2f + panX; val top=(OUT_H-h)/2f + panY
+         c.drawBitmap(src, null, Rect(left.toInt(),top.toInt(),(left+w).toInt(),(top+h).toInt()), paint)
+         return b
+     }
