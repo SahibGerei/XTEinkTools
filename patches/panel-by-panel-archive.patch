@@ -1,0 +1,210 @@
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -95,7 +95,7 @@
+     Tool("Видео → XTC / XTCH", "Извлечение кадров с заданным FPS", "video"),
+     Tool("Веб-страницы → XTC / XTCH", "Снимок страницы по URL", "web"),
+     Tool("XTC / XTCH → XTCZ", "Поблочное LZ4-сжатие в формате XTZ4", "compress"),
+-    Tool("Panel-by-panel", "Подготовка панелей комикса к последовательному чтению", "panel")
++    Tool("Panel-by-panel · CBZ / CBR", "Автоматическое разделение страниц на панели и сборка книги", "panel")
+ )
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+@@ -106,6 +106,7 @@
+     var dither by remember { mutableStateOf("Stucki") }
+     var scale by remember { mutableStateOf("Fit / white margins") }
+     var split by remember { mutableStateOf("Off") }
++    var panelOrder by remember { mutableStateOf("Комикс (слева направо)") }
+     var fps by remember { mutableStateOf("1.0") }
+     var url by remember { mutableStateOf("") }
+     var status by remember { mutableStateOf("Выберите формат исходного файла") }
+@@ -165,7 +166,7 @@
+                     scope.launch {
+                         busy = true
+                         try {
+-                            val message = withContext(Dispatchers.IO) { saveConverted(activity, tree, selected, chosenUris, mode, dither, scale, split, fps, url, imageZoom, imagePanX, imagePanY) }
++                            val message = withContext(Dispatchers.IO) { saveConverted(activity, tree, selected, chosenUris, mode, dither, scale, split, panelOrder, fps, url, imageZoom, imagePanX, imagePanY) }
+                             status = message
+                         } catch (e: Exception) {
+                             status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
+@@ -182,7 +183,7 @@
+         else scope.launch {
+             busy = true
+             try {
+-                status = withContext(Dispatchers.IO) { saveConverted(activity, savedFolder!!, selected, chosenUris, mode, dither, scale, split, fps, url, imageZoom, imagePanX, imagePanY) }
++                status = withContext(Dispatchers.IO) { saveConverted(activity, savedFolder!!, selected, chosenUris, mode, dither, scale, split, panelOrder, fps, url, imageZoom, imagePanX, imagePanY) }
+             } catch (e: Exception) {
+                 status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
+             } finally { busy = false }
+@@ -325,6 +326,10 @@
+                     item { SettingDropdown("Дизеринг", dither, listOf("Stucki", "Atkinson", "Floyd-Steinberg", "None")) { dither = it } }
+                     if (selected.kind in listOf("cbz", "image")) item { SettingDropdown("Масштабирование", scale, listOf("Fit / white margins", "Fill / crop", "Stretch")) { scale = it } }
+                     if (selected.kind == "cbz") item { SettingDropdown("Развороты", split, listOf("Off", "RTL", "LTR", "Manhwa strip")) { split = it; comicPageIndex = 0 } }
++                    if (selected.kind == "panel") item {
++                        SettingDropdown("Направление чтения", panelOrder, listOf("Комикс (слева направо)", "Манга (справа налево)")) { panelOrder = it }
++                        Text("Архив будет разобран постранично. Если разделители не найдены или разметка неоднозначна, страница сохранится целиком.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                    }
+                     if (selected.kind == "video") item { OutlinedTextField(fps, { fps = it }, label = { Text("FPS (например, 1.0)") }, modifier = Modifier.fillMaxWidth()) }
+                     item {
+                         OutlinedCard(onClick = { treePicker.launch(savedFolder) }, modifier = Modifier.fillMaxWidth()) {
+@@ -351,7 +356,7 @@
+ 
+ private suspend fun saveConverted(
+     activity: Activity, treeUri: Uri, selected: Tool, uris: List<Uri>, mode: String,
+-    dither: String, scale: String, split: String, fps: String, url: String, imageZoom: Float, imagePanX: Float, imagePanY: Float
++    dither: String, scale: String, split: String, panelOrder: String, fps: String, url: String, imageZoom: Float, imagePanX: Float, imagePanY: Float
+ ): String {
+     require(uris.isNotEmpty() || selected.kind == "web") { "Сначала выберите исходный файл" }
+     val selectedRoot = DocumentFile.fromTreeUri(activity, treeUri) ?: error("Выбранная папка недоступна")
+@@ -382,7 +387,7 @@
+                 "pdf" -> XteinkConverter.pdf(activity, uris.first(), it, mode, dither)
+                 "image" -> XteinkConverter.images(activity, uris, it, mode, dither, scale, imageZoom, imagePanX, imagePanY)
+                 "video" -> XteinkConverter.video(activity, uris.first(), it, mode, dither, fps.toDoubleOrNull() ?: 1.0)
+-                "panel" -> XteinkConverter.panel(activity, uris.first(), it, mode, dither)
++                "panel" -> XteinkConverter.panel(activity, uris.first(), it, mode, dither, panelOrder)
+             }
+         }
+         "Готово: $outputName сохранён в папку XTEink."
+@@ -481,7 +486,7 @@
+                 try { retriever.setDataSource(ctx, uri); retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
+                 finally { retriever.release() }
+             }
+-            "panel" -> ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }?.let { detectPanels(it).firstOrNull() }
++            "panel" -> null
+             else -> null
+         } ?: return null
+         val page = when {
+@@ -676,10 +681,50 @@
+         writeBook(out, listOf(result[0]!!), mode, dither, "Fit / white margins")
+     }
+ 
+-    fun panel(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String) {
+-        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: error("Не удалось открыть изображение")
+-        val panels = detectPanels(bmp)
+-        writeBook(out, panels, mode, dither, "Fit / white margins")
++    fun panel(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, readingOrder: String) {
++        val name = displayName(ctx, uri).lowercase()
++        val images = mutableListOf<Bitmap>()
++        val temp = File(ctx.cacheDir, "panel-by-panel-${System.nanoTime()}")
++        check(temp.mkdirs()) { "Не удалось создать временную папку" }
++        try {
++            if (name.endsWith(".cbr") || name.endsWith(".rar")) {
++                val input = ctx.contentResolver.openInputStream(uri) ?: error("Не удалось открыть CBR")
++                input.use { Junrar.extract(it, temp) }
++                temp.walkTopDown().filter { it.isFile && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
++                    .sortedBy { it.relativeTo(temp).path.lowercase() }.forEach { file ->
++                        BitmapFactory.decodeFile(file.absolutePath)?.let { images.add(it) }
++                    }
++            } else if (name.endsWith(".cbz") || name.endsWith(".zip")) {
++                val input = ctx.contentResolver.openInputStream(uri) ?: error("Не удалось открыть CBZ")
++                input.use { ZipInputStream(BufferedInputStream(it)).use { zip ->
++                    while (true) {
++                        val entry = zip.nextEntry ?: break
++                        if (!entry.isDirectory && entry.name.substringAfterLast('.', "").lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif")) {
++                            val target = File(temp, entry.name.replace('\\', '/'))
++                            if (target.canonicalPath.startsWith(temp.canonicalPath + File.separator)) {
++                                target.parentFile?.mkdirs()
++                                FileOutputStream(target).use { zip.copyTo(it) }
++                            }
++                        }
++                        zip.closeEntry()
++                    }
++                } }
++                temp.walkTopDown().filter { it.isFile && it.extension.lowercase() in listOf("jpg", "jpeg", "png", "webp", "bmp", "gif") }
++                    .sortedBy { it.relativeTo(temp).path.lowercase() }.forEach { file ->
++                        BitmapFactory.decodeFile(file.absolutePath)?.let { images.add(it) }
++                    }
++            } else {
++                ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }?.let { images.add(it) }
++            }
++            require(images.isNotEmpty()) { "В архиве не найдены изображения страниц" }
++            val rtl = readingOrder.startsWith("Манга")
++            val panels = mutableListOf<Bitmap>()
++            images.forEach { page -> panels.addAll(detectPanels(page, rtl)) }
++            writeBook(out, panels, mode, dither, "Fit / white margins")
++        } finally {
++            images.forEach { runCatching { it.recycle() } }
++            temp.deleteRecursively()
++        }
+     }
+ 
+     fun compress(ctx: Context, uri: Uri, out: OutputStream) {
+@@ -700,40 +745,52 @@
+     }
+ 
+ 
+-    // Lightweight gutter-based panel segmentation. It is not a replacement for the source YOLO model.
+-    private fun detectPanels(src: Bitmap): List<Bitmap> {
++    // Detects continuous light or dark gutters. Ambiguous pages remain a single page.
++    private fun detectPanels(src: Bitmap, rtl: Boolean): List<Bitmap> {
+         if (src.width < 120 || src.height < 120) return listOf(src)
+         val sample = Bitmap.createScaledBitmap(src, min(src.width, 900), min(src.height, 1600), true)
+         val w = sample.width; val h = sample.height
+-        val px = IntArray(w*h); sample.getPixels(px,0,w,0,0,w,h)
+-        fun whiteRow(y: Int): Boolean { var n=0; for(x in 0 until w) { val c=px[y*w+x]; val g=(Color.red(c)+Color.green(c)+Color.blue(c))/3; if(g>246) n++ }; return n.toFloat()/w >= .965f }
+-        fun whiteCol(x: Int): Boolean { var n=0; for(y in 0 until h) { val c=px[y*w+x]; val g=(Color.red(c)+Color.green(c)+Color.blue(c))/3; if(g>246) n++ }; return n.toFloat()/h >= .965f }
++        val px = IntArray(w * h); sample.getPixels(px, 0, w, 0, 0, w, h)
++        sample.recycle()
++        fun gutterRow(y: Int): Boolean {
++            var light = 0; var dark = 0
++            for (x in 0 until w) { val c = px[y*w+x]; val g = (Color.red(c)*299 + Color.green(c)*587 + Color.blue(c)*114)/1000; if (g >= 244) light++; if (g <= 18) dark++ }
++            return light.toFloat()/w >= .965f || dark.toFloat()/w >= .965f
++        }
++        fun gutterCol(x: Int): Boolean {
++            var light = 0; var dark = 0
++            for (y in 0 until h) { val c = px[y*w+x]; val g = (Color.red(c)*299 + Color.green(c)*587 + Color.blue(c)*114)/1000; if (g >= 244) light++; if (g <= 18) dark++ }
++            return light.toFloat()/h >= .965f || dark.toFloat()/h >= .965f
++        }
+         fun bands(limit: Int, test: (Int)->Boolean): List<IntRange> {
+-            val result=mutableListOf<IntRange>(); var start=-1
+-            for(i in 0 until limit) { if(test(i)) { if(start<0) start=i } else if(start>=0) { if(i-start>=5) result.add(start until i); start=-1 } }
+-            if(start>=0 && limit-start>=5) result.add(start until limit)
+-            return result
+-        }
+-        val yBands=bands(h,::whiteRow).filter { it.first>h/30 && it.last<h-h/30 }
+-        val xBands=bands(w,::whiteCol).filter { it.first>w/30 && it.last<w-w/30 }
+-        fun cuts(size: Int, gutters: List<IntRange>): List<Int> { val r=mutableListOf(0); gutters.forEach { r.add((it.first+it.last+1)/2) }; r.add(size); return r.distinct().sorted() }
+-        val ys=cuts(h,yBands); val xs=cuts(w,xBands)
+-        if ((ys.size-1)*(xs.size-1)<=1 || (ys.size-1)*(xs.size-1)>24) return listOf(src)
+-        val result=mutableListOf<Bitmap>()
+-        for(yi in 0 until ys.size-1) {
+-            val xOrder=if (true) (xs.size-2 downTo 0) else (0 until xs.size-1)
+-            for(xi in xOrder) {
++            val found = mutableListOf<IntRange>(); var begin = -1
++            for (i in 0 until limit) {
++                if (test(i)) { if (begin < 0) begin = i }
++                else if (begin >= 0) { if (i - begin >= 4) found.add(begin until i); begin = -1 }
++            }
++            if (begin >= 0 && limit - begin >= 4) found.add(begin until limit)
++            return found
++        }
++        val yBands = bands(h, ::gutterRow).filter { it.first > h/40 && it.last < h-h/40 }
++        val xBands = bands(w, ::gutterCol).filter { it.first > w/40 && it.last < w-w/40 }
++        fun cuts(size: Int, gutters: List<IntRange>): List<Int> = (listOf(0) + gutters.map { (it.first + it.last + 1)/2 } + listOf(size)).distinct().sorted()
++        val ys = cuts(h, yBands); val xs = cuts(w, xBands)
++        val count = (ys.size-1) * (xs.size-1)
++        if (count <= 1 || count > 30) return listOf(src)
++        val result = mutableListOf<Bitmap>()
++        for (yi in 0 until ys.size-1) {
++            val xOrder = if (rtl) (xs.size-2 downTo 0) else (0 until xs.size-1)
++            for (xi in xOrder) {
+                 val l=xs[xi]; val r=xs[xi+1]; val t=ys[yi]; val b=ys[yi+1]
+-                if(r-l>=w/8 && b-t>=h/10) {
+-                    val left=(l.toFloat()/w*src.width).toInt().coerceIn(0,src.width-1)
+-                    val top=(t.toFloat()/h*src.height).toInt().coerceIn(0,src.height-1)
+-                    val right=(r.toFloat()/w*src.width).toInt().coerceIn(left+1,src.width)
+-                    val bottom=(b.toFloat()/h*src.height).toInt().coerceIn(top+1,src.height)
+-                    result.add(Bitmap.createBitmap(src,left,top,right-left,bottom-top))
+-                }
++                if (r-l < w/10 || b-t < h/12) continue
++                val left=(l.toFloat()/w*src.width).toInt().coerceIn(0,src.width-1)
++                val top=(t.toFloat()/h*src.height).toInt().coerceIn(0,src.height-1)
++                val right=(r.toFloat()/w*src.width).toInt().coerceIn(left+1,src.width)
++                val bottom=(b.toFloat()/h*src.height).toInt().coerceIn(top+1,src.height)
++                result.add(Bitmap.createBitmap(src,left,top,right-left,bottom-top))
+             }
+         }
+-        return if(result.size>1) result else listOf(src)
++        return if (result.size > 1) result else listOf(src)
+     }
+ 
+     private fun writeBmp(out: OutputStream, bitmap: Bitmap) {
