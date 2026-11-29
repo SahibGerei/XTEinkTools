@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 p = Path("app/src/main/java/com/xteink/tools/MainActivity.kt")
 s = p.read_text()
@@ -50,8 +51,19 @@ rep('writeBook(out, pages, mode, dither, scale)\n    }\n\n    fun preview',
     'writeBook(out, pages, mode, dither, scale, orientation, flipClockwise, keepCoverPortrait)\n    }\n\n    fun preview')
 rep('fun comicGallery(ctx: Context, uri: Uri, mode: String, dither: String, scale: String, split: String, selectedIndex: Int): ComicGallery {',
     'fun comicGallery(ctx: Context, uri: Uri, mode: String, dither: String, scale: String, split: String, selectedIndex: Int, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true): ComicGallery {')
-rep('fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int, onProgress:',
-    'fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true, onProgress:')
+panel_match = re.search(r'fun panelGallery\(([^)]*)\)', s)
+if not panel_match:
+    raise SystemExit("Could not locate panelGallery declaration")
+panel_params = panel_match.group(1)
+if "orientation: String" not in panel_params:
+    if "selectedIndex: Int" not in panel_params:
+        raise SystemExit("panelGallery has no selectedIndex parameter")
+    panel_params = panel_params.replace(
+        "selectedIndex: Int",
+        'selectedIndex: Int, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true',
+        1,
+    )
+    s = s[:panel_match.start(1)] + panel_params + s[panel_match.end(1):]
 # Both gallery render paths use the same zero-based output order.
 s = s.replace('renderPreview(page, mode, dither, scale)', 'renderPreview(page, mode, dither, scale, orientation = if (pageIndex == 0 && keepCoverPortrait) "Portrait" else orientation, flipClockwise = flipClockwise)')
 s = s.replace('renderPreview(panel, mode, dither, "Fit / white margins")', 'renderPreview(panel, mode, dither, "Fit / white margins", orientation = if (index == 0 && keepCoverPortrait) "Portrait" else orientation, flipClockwise = flipClockwise)')
