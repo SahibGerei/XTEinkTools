@@ -102,13 +102,43 @@ jobs:
       - name: Build release variant APK
         run: gradle --no-daemon :app:assembleRelease
 
+      - name: Sign release APK with project keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+
+          KEYSTORE="$RUNNER_TEMP/xteink-release.jks"
+          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="$RUNNER_TEMP/app-release-aligned.apk"
+          SIGNED="app/build/outputs/apk/release/app-release.apk"
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 "$UNSIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$SIGNED" \
+            "$ALIGNED"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$SIGNED"
+          rm -f "$KEYSTORE" "$ALIGNED"
+
       - name: Prepare release artifacts
         run: |
           mkdir -p release-artifact
-          # Debug APK is signed automatically by the Android Gradle plugin and can be installed.
-          cp app/build/outputs/apk/debug/app-debug.apk \
+          # This release APK is signed with the persistent project keystore.
+          cp app/build/outputs/apk/release/app-release.apk \
             release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha.apk
-          # Keep the unsigned release variant for reproducible release-build verification.
+          # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
             release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha-unsigned.apk
 
@@ -137,7 +167,7 @@ jobs:
 
             Первый публичный предварительный выпуск Android-приложения.
 
-            **Установка:** скачайте файл Xteink-CBZ-CBR-converter-0.1.0-alpha.apk. Это APK, подписанный автоматически сгенерированным Android debug-ключом, поэтому он подходит для установки и тестирования. Для перехода на последующие сборки с другой подписью может потребоваться удалить предыдущую версию.
+            **Установка:** скачайте файл Xteink-CBZ-CBR-converter-0.1.0-alpha.apk. Это APK, подписанный постоянным ключом проекта, поэтому последующие версии, подписанные тем же ключом, можно устанавливать поверх без удаления приложения.
 
             Файл с суффиксом -unsigned — неподписанный release-вариант для проверки сборки; напрямую установить его нельзя.
           files: |
