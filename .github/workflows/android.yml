@@ -79,6 +79,9 @@ jobs:
       - name: Add batch conversion workflow
         run: python3 scripts/apply-batch-processing.py
 
+      - name: Add Xteink device profiles, app settings, localization and themes
+        run: python3 scripts/apply-device-settings.py
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
