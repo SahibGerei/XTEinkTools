@@ -192,7 +192,7 @@
 +                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
 +                                Column(Modifier.weight(1f)) {
 +                                    Text("Папка сохранения", fontWeight = FontWeight.SemiBold)
-+                                    Text(if (savedFolder == null) "Не выбрана — потребуется выбрать один раз" else "XTEink — доступ сохранён", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                    Text(if (savedFolder == null) "Выбрать место, где создать XTEink" else "XTEink — доступ сохранён", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 +                                }
 +                                Text("Изменить", color = MaterialTheme.colorScheme.primary)
 +                            }
@@ -282,8 +282,12 @@
 +    dither: String, scale: String, split: String, fps: String, url: String
 +): String {
 +    require(uris.isNotEmpty() || selected.kind == "web") { "Сначала выберите исходный файл" }
-+    val root = DocumentFile.fromTreeUri(activity, treeUri) ?: error("Папка XTEink недоступна")
-+    require(root.canWrite()) { "Нет разрешения на запись в папку XTEink" }
++    val selectedRoot = DocumentFile.fromTreeUri(activity, treeUri) ?: error("Выбранная папка недоступна")
++    require(selectedRoot.canWrite()) { "Нет разрешения на запись в выбранную папку" }
++    val root = if (selectedRoot.name?.equals("XTEink", ignoreCase = true) == true) selectedRoot
++        else selectedRoot.findFile("XTEink")?.takeIf { it.isDirectory }
++            ?: selectedRoot.createDirectory("XTEink")
++            ?: error("Не удалось создать папку XTEink")
 +    val extension = when {
 +        selected.kind == "compress" -> ".xtcz"
 +        selected.kind == "image" && mode == "1-bit BMP" -> ".bmp"
@@ -296,7 +300,7 @@
 +    var suffix = 2
 +    while (root.findFile(outputName) != null) { outputName = "$base ($suffix)$extension"; suffix++ }
 +    val output = root.createFile("application/octet-stream", outputName) ?: error("Не удалось создать файл $outputName")
-+    return try {
++    try {
 +        val stream = activity.contentResolver.openOutputStream(output.uri, "w") ?: error("Не удалось открыть выходной файл")
 +        stream.use {
 +            when (selected.kind) {
