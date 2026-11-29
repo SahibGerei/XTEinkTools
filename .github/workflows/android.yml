@@ -64,6 +64,9 @@ jobs:
       - name: Add comic page gallery and image pan/zoom preview
         run: git apply patches/comic-gallery-image-transform.patch
 
+      - name: Add CBZ/CBR panel-by-panel conversion and reading order
+        run: git apply patches/panel-by-panel-archive.patch
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
