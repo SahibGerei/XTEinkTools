@@ -45,8 +45,18 @@ jobs:
       - name: Apply Android file-open support
         run: git apply patches/open-intent.patch
 
-      - name: Apply conversion diagnostics and BufferOverflow fix
-        run: git apply patches/conversion-diagnostics.patch
+      - name: Fix XTC page header buffer overflow
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("app/src/main/java/com/xteink/tools/MainActivity.kt")
+          source = path.read_text()
+          old = "ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)"
+          new = "ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)"
+          if source.count(old) != 1:
+              raise SystemExit(f"Expected one XTC page-header buffer, found {source.count(old)}")
+          path.write_text(source.replace(old, new))
+          PY
 
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
