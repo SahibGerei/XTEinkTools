@@ -218,10 +218,99 @@ internal object PanelDetectionEngine {
             if (confidence < 0.70f) continue
             val start = cluster.minOf { it.start }
             val end = cluster.maxOf { it.end }
+            val candidateCenter = (start + end) / 2
+            // A blank line between text rows is not a panel gutter. Reject cuts
+            // that separate repeated, glyph-like rows on opposite sides.
+            if (cutsThroughText(gray, w, region, horizontal, candidateCenter, background)) continue
             val candidate = Split(horizontal, start, end, confidence)
             if (best == null || candidate.confidence > best!!.confidence) best = candidate
         }
         return best
+    }
+
+    /**
+     * Conservative text guard. Comic lettering produces repeated rows of short,
+     * high-contrast strokes. If such rows occur on both sides of a proposed
+     * horizontal cut, or continue across a proposed vertical cut, the cut is
+     * more likely to pass through lettering/dialogue than through a panel gutter.
+     *
+     * This intentionally prefers keeping a large panel intact over splitting a phrase.
+     */
+    private fun cutsThroughText(
+        gray: IntArray, w: Int, region: Region, horizontal: Boolean,
+        cut: Int, background: Int
+    ): Boolean {
+        val contrast = 34
+        if (horizontal) {
+            val radius = max(28, region.height / 12)
+            val from = max(region.top, cut - radius)
+            val to = min(region.bottom, cut + radius)
+            val rowFlags = BooleanArray(to - from)
+            for (y in from until to) {
+                var shortRuns = 0
+                var ink = 0
+                var inRun = false
+                var runLength = 0
+                for (x in region.left until region.right) {
+                    val foreground = abs(gray[y * w + x] - background) >= contrast
+                    if (foreground) {
+                        ink++
+                        if (!inRun) { inRun = true; runLength = 0 }
+                        runLength++
+                    } else if (inRun) {
+                        if (runLength in 1..max(24, region.width / 32)) shortRuns++
+                        inRun = false
+                    }
+                }
+                if (inRun && runLength in 1..max(24, region.width / 32)) shortRuns++
+                val inkRatio = ink.toFloat() / max(1, region.width)
+                rowFlags[y - from] = shortRuns >= 3 && inkRatio in 0.002f..0.16f
+            }
+            fun hasLine(sideFrom: Int, sideTo: Int): Boolean {
+                var groups = 0
+                var active = false
+                for (y in sideFrom until sideTo) {
+                    val flag = rowFlags[y - from]
+                    if (flag && !active) groups++
+                    active = flag
+                }
+                return groups >= 1
+            }
+            return hasLine(from, cut) && hasLine(cut, to)
+        }
+
+        // For a vertical cut, look for multiple horizontal lettering rows with
+        // small ink runs on both sides of the proposed cut.
+        val radius = max(24, region.width / 10)
+        val left = max(region.left, cut - radius)
+        val right = min(region.right, cut + radius)
+        var matchingRows = 0
+        for (y in region.top until region.bottom step 2) {
+            var leftRuns = 0
+            var rightRuns = 0
+            fun countRuns(x0: Int, x1: Int): Int {
+                var runs = 0
+                var inRun = false
+                var length = 0
+                for (x in x0 until x1) {
+                    val foreground = abs(gray[y * w + x] - background) >= contrast
+                    if (foreground) {
+                        if (!inRun) { inRun = true; length = 0 }
+                        length++
+                    } else if (inRun) {
+                        if (length in 1..max(24, region.width / 32)) runs++
+                        inRun = false
+                    }
+                }
+                if (inRun && length in 1..max(24, region.width / 32)) runs++
+                return runs
+            }
+            leftRuns = countRuns(left, cut)
+            rightRuns = countRuns(cut, right)
+            if (leftRuns >= 1 && rightRuns >= 1 && leftRuns + rightRuns >= 3) matchingRows++
+            if (matchingRows >= 3) return true
+        }
+        return false
     }
 
     private fun runs(profile: FloatArray, threshold: Float, minGap: Int, source: Int): List<Candidate> {
