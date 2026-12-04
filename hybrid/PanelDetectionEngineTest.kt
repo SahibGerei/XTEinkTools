@@ -41,6 +41,21 @@ class PanelDetectionEngineTest {
         assertEquals(1, PanelDetectionEngine.detect(c.width, c.height, c.pixels, false).size)
     }
 
+    @Test fun doesNotSplitDialogueLinesIntoSeparatePanels() {
+        val c = Canvas(240, 320, 255)
+        // Dark artwork around a wide white speech balloon.
+        c.art(0, 0, 240, 320, 21)
+        c.rect(0, 100, 240, 220, 255)
+        // Four rows of lettering represented by separate short glyph strokes.
+        val starts = listOf(20, 42, 64, 86, 108, 130)
+        for (line in listOf(118, 142, 166, 190)) {
+            for (dy in 0 until 5) {
+                for (x in starts) c.rect(x, line + dy, x + 7, line + dy + 1, 20)
+            }
+        }
+        assertEquals(1, PanelDetectionEngine.detect(c.width, c.height, c.pixels, false).size)
+    }
+
     @Test fun handlesAsymmetricOnePlusTwoLayout() {
         val c = Canvas(240, 320, 255)
         c.art(8, 8, 232, 150, 10)
