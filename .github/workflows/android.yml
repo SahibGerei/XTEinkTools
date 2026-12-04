@@ -91,6 +91,9 @@ jobs:
       - name: Improve automatic panel detection with recursive XY-cut
         run: git apply --recount patches/panel-detection-xycut.patch
 
+      - name: Prevent isolated black panel borders in Panel-by-Panel output
+        run: python3 scripts/apply-panel-detection-quality.py
+
       - name: Set release version
         run: |
           python3 - <<'PY'
