@@ -1,0 +1,120 @@
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -1,5 +1,6 @@
+ package com.xteink.tools
+ 
++import android.util.Log
+ import android.app.Activity
+ import android.content.Intent
+ import android.content.Context
+@@ -305,7 +306,8 @@
+                             val message = withContext(Dispatchers.IO) { saveConverted(activity, tree, selected, chosenUris, mode, dither, scale, split, panelOrder, orientation, flipClockwise, keepCoverPortrait, fps, url, imageZoom, imagePanX, imagePanY) }
+                             status = message
+                         } catch (e: Exception) {
+-                            status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
++                            logConversionError("Conversion failed after folder selection", e)
++                            status = conversionErrorMessage(e)
+                         } finally { busy = false }
+                     }
+                 }
+@@ -321,7 +323,8 @@
+             try {
+                 status = withContext(Dispatchers.IO) { saveConverted(activity, savedFolder!!, selected, chosenUris, mode, dither, scale, split, panelOrder, orientation, flipClockwise, keepCoverPortrait, fps, url, imageZoom, imagePanX, imagePanY) }
+             } catch (e: Exception) {
+-                status = "Ошибка: ${e.message ?: e.javaClass.simpleName}"
++                logConversionError("Conversion failed", e)
++                status = conversionErrorMessage(e)
+             } finally { busy = false }
+         }
+     }
+@@ -493,7 +496,12 @@
+                                             withContext(Dispatchers.IO) { saveConverted(activity, batchOutputFolder!!, tool, listOf(uri), mode, dither, scale, split, panelOrder, orientation, flipClockwise, keepCoverPortrait, fps, url, 1f, 0f, 0f) }
+                                         }
+                                         if (result.isSuccess) { ok++; batchLog = batchLog + "✓ $name" }
+-                                        else { failed++; batchLog = batchLog + "✕ $name: ${result.exceptionOrNull()?.message ?: "ошибка"}" }
++                                        else {
++                                            failed++
++                                            val error = result.exceptionOrNull() ?: IllegalStateException("Неизвестная ошибка")
++                                            logConversionError("Batch conversion failed for ${name}", error)
++                                            batchLog = batchLog + "✕ $name: ${conversionErrorMessage(error)}"
++                                        }
+                                     }
+                                     batchLog = batchLog + "Готово: успешно $ok, ошибок $failed, всего ${inputs.size}."
+@@ -656,6 +664,32 @@
+     return found
+ }
+ 
++private fun conversionErrorMessage(error: Throwable): String {
++    var cause = error
++    val seen = HashSet<Throwable>()
++    while (cause.cause != null && seen.add(cause)) cause = cause.cause!!
++    return when (cause.javaClass.simpleName) {
++        "BadRarArchiveException" -> "Архив CBR повреждён или имеет неподдерживаемый формат. Проверьте его через 7-Zip или скачайте заново."
++        "ZipException" -> "Архив CBZ повреждён или не является корректным ZIP-файлом."
++        "EOFException" -> "Файл неполный или повреждён: достигнут неожиданный конец данных."
++        "BufferOverflowException" -> "Ошибка внутреннего буфера при формировании страницы. Сохраните журнал ошибки и сообщите разработчику."
++        "OutOfMemoryError" -> "Недостаточно памяти для обработки файла. Попробуйте уменьшить размер исходных изображений или конвертировать архив меньшими частями."
++        "SecurityException" -> "Нет разрешения на чтение исходного файла или запись результата."
++        "FileNotFoundException" -> "Исходный файл или папка назначения больше недоступны. Выберите их повторно."
++        "IOException" -> {
++            val message = cause.message.orEmpty()
++            if (message.contains("ENOSPC", true) || message.contains("no space", true) || message.contains("not enough space", true))
++                "Недостаточно свободного места для сохранения результата."
++            else "Ошибка чтения или записи файла: ${message.ifBlank { "проверьте доступ к файлу и свободное место" }}"
++        }
++        else -> "Не удалось выполнить конвертацию: ${cause.message ?: cause.javaClass.simpleName}. Подробности записаны в журнал."
++    }
++}
++
++private fun logConversionError(stage: String, error: Throwable) {
++    Log.e("XteinkConverter", stage, error)
++}
++
+ private suspend fun saveConverted(
+     activity: Activity, treeUri: Uri, selected: Tool, uris: List<Uri>, mode: String,
+     dither: String, scale: String, split: String, panelOrder: String, orientation: String, flipClockwise: Boolean, keepCoverPortrait: Boolean, fps: String, url: String, imageZoom: Float, imagePanX: Float, imagePanY: Float
+@@ -693,8 +727,13 @@
+             }
+         }
+         "Готово: $outputName сохранён в папку XTEink."
++    } catch (e: OutOfMemoryError) {
++        output.delete()
++        logConversionError("Out of memory while converting ${original}", e)
++        throw IOException("Недостаточно памяти для конвертации файла", e)
+     } catch (e: Exception) {
+         output.delete()
++        logConversionError("Failed to convert ${original}", e)
+         throw e
+     }
+ }
+@@ -726,8 +765,20 @@
+ 
+     fun cbz(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, scale: String, split: String, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true) {
+         val images = mutableListOf<Bitmap>()
+-        val displayName = displayName(ctx, uri).lowercase()
+-        if (displayName.endsWith(".cbr") || displayName.endsWith(".rar")) {
++        val signature = ctx.contentResolver.openInputStream(uri)?.use { input -> ByteArray(8).also { buffer ->
++            var offset = 0
++            while (offset < buffer.size) {
++                val count = input.read(buffer, offset, buffer.size - offset)
++                if (count < 0) break
++                offset += count
++            }
++        } } ?: throw IOException("Не удалось открыть исходный архив")
++        val rarSignature = signature.copyOfRange(0, 7)
++        val isRar = rarSignature.contentEquals(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00)) ||
++            rarSignature.contentEquals(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01))
++        val isZip = signature[0] == 0x50.toByte() && signature[1] == 0x4b.toByte() &&
++            (signature[2] == 0x03.toByte() || signature[2] == 0x05.toByte() || signature[2] == 0x07.toByte())
++        if (isRar) {
+             val extractionDir = File(ctx.cacheDir, "cbr-${System.nanoTime()}")
+             check(extractionDir.mkdirs()) { "Не удалось создать временную папку для CBR" }
+             try {
+@@ -743,6 +794,7 @@
+                 extractionDir.deleteRecursively()
+             }
+         } else {
++            require(isZip) { "Файл не распознан как RAR/CBR или ZIP/CBZ. Возможно, он повреждён или имеет неподдерживаемый формат." }
+             ctx.contentResolver.openInputStream(uri)?.use { input -> ZipInputStream(BufferedInputStream(input)).use { zip ->
+                 while (true) {
+                     val entry = zip.nextEntry ?: break
