@@ -1,1 +1,179 @@
-PLACEHOLDER
+--- a/app/src/main/java/com/xteink/tools/MainActivity.kt
++++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
+@@ -1182,49 +1182,140 @@
+     }
+ 
+ 
+-    // Detects continuous light or dark gutters. Ambiguous pages remain a single page.
++    // Hybrid recursive XY-cut panel detector. Manga and comic modes share detection,
++    // while the split tree preserves their different reading directions.
++    private data class PanelRegion(val left: Int, val top: Int, val right: Int, val bottom: Int)
++
+     private fun detectPanels(src: Bitmap, rtl: Boolean): List<Bitmap> {
+         if (src.width < 120 || src.height < 120) return listOf(src)
++
+         val sample = Bitmap.createScaledBitmap(src, min(src.width, 900), min(src.height, 1600), true)
+-        val w = sample.width; val h = sample.height
+-        val px = IntArray(w * h); sample.getPixels(px, 0, w, 0, 0, w, h)
++        val width = sample.width
++        val height = sample.height
++        val pixels = IntArray(width * height)
++        sample.getPixels(pixels, 0, width, 0, 0, width, height)
+         if (sample !== src && !sample.isRecycled) sample.recycle()
+-        fun gutterRow(y: Int): Boolean {
+-            var light = 0; var dark = 0
+-            for (x in 0 until w) { val c = px[y*w+x]; val g = (Color.red(c)*299 + Color.green(c)*587 + Color.blue(c)*114)/1000; if (g >= 244) light++; if (g <= 18) dark++ }
+-            return light.toFloat()/w >= .965f || dark.toFloat()/w >= .965f
++
++        // A compact luminance plane makes repeated local projection scans inexpensive.
++        val gray = ByteArray(pixels.size)
++        for (i in pixels.indices) {
++            val color = pixels[i]
++            gray[i] = ((Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1000).toByte()
+         }
+-        fun gutterCol(x: Int): Boolean {
+-            var light = 0; var dark = 0
+-            for (y in 0 until h) { val c = px[y*w+x]; val g = (Color.red(c)*299 + Color.green(c)*587 + Color.blue(c)*114)/1000; if (g >= 244) light++; if (g <= 18) dark++ }
+-            return light.toFloat()/h >= .965f || dark.toFloat()/h >= .965f
++
++        data class Gap(val start: Int, val end: Int, val score: Float)
++        val minRegionWidth = max(18, width / 18)
++        val minRegionHeight = max(18, height / 18)
++
++        fun findGaps(region: PanelRegion, horizontal: Boolean): List<Gap> {
++            val axisStart = if (horizontal) region.top else region.left
++            val axisEnd = if (horizontal) region.bottom else region.right
++            val crossStart = if (horizontal) region.left else region.top
++            val crossEnd = if (horizontal) region.right else region.bottom
++            val axisSize = axisEnd - axisStart
++            val crossSize = crossEnd - crossStart
++            if (axisSize < 24 || crossSize < 24) return emptyList()
++
++            val gutter = BooleanArray(axisSize)
++            for (offset in 0 until axisSize) {
++                val position = axisStart + offset
++                var light = 0
++                var dark = 0
++                val step = if (crossSize > 700) 2 else 1
++                var samples = 0
++                var cross = crossStart
++                while (cross < crossEnd) {
++                    val value = gray[if (horizontal) position * width + cross else cross * width + position].toInt() and 0xff
++                    if (value >= 242) light++
++                    if (value <= 20) dark++
++                    samples++
++                    cross += step
++                }
++                val lightRatio = light.toFloat() / samples
++                val darkRatio = dark.toFloat() / samples
++                // Light gutters are common in manga; dark gutters cover black panel borders.
++                gutter[offset] = lightRatio >= 0.965f || darkRatio >= 0.985f
++            }
++
++            // Bridge tiny interruptions caused by antialiasing or a few stray pixels.
++            for (i in 1 until gutter.lastIndex) {
++                if (!gutter[i] && gutter[i - 1] && gutter[i + 1]) gutter[i] = true
++            }
++
++            val gaps = mutableListOf<Gap>()
++            val minGap = max(1, axisSize / 1000)
++            var i = 0
++            while (i < gutter.size) {
++                if (!gutter[i]) { i++; continue }
++                val begin = i
++                while (i < gutter.size && gutter[i]) i++
++                val finish = i
++                val gapSize = finish - begin
++                val center = (begin + finish) / 2
++                // Ignore outer page margins: they are not panel separators.
++                if (gapSize >= minGap && center > axisSize * 0.025f && center < axisSize * 0.975f) {
++                    val leftSize = center
++                    val rightSize = axisSize - center
++                    val minChild = if (horizontal) minRegionHeight else minRegionWidth
++                    if (leftSize >= minChild && rightSize >= minChild) {
++                        val score = (gapSize.toFloat() / axisSize) * (0.5f + 0.5f * (gapSize.toFloat() / max(1, minGap)))
++                        gaps.add(Gap(axisStart + begin, axisStart + finish, score))
++                    }
++                }
++            }
++            return gaps
+         }
+-        fun bands(limit: Int, test: (Int)->Boolean): List<IntRange> {
+-            val found = mutableListOf<IntRange>(); var begin = -1
+-            for (i in 0 until limit) {
+-                if (test(i)) { if (begin < 0) begin = i }
+-                else if (begin >= 0) { if (i - begin >= 4) found.add(begin until i); begin = -1 }
++
++        var leafCount = 0
++        val maxPanels = 40
++        fun split(region: PanelRegion, depth: Int): List<PanelRegion> {
++            if (depth >= 10 || leafCount >= maxPanels - 1) {
++                leafCount++
++                return listOf(region)
++            }
++
++            val horizontalGaps = findGaps(region, true)
++            val verticalGaps = findGaps(region, false)
++            val horizontal = horizontalGaps.maxByOrNull { it.score }
++            val vertical = verticalGaps.maxByOrNull { it.score }
++            if (horizontal == null && vertical == null) {
++                leafCount++
++                return listOf(region)
++            }
++
++            // A full horizontal gutter separates reading rows, so process it before
++            // vertical gutters. Vertical order is then resolved per row/region.
++            // If no full horizontal cut exists, XY-cut falls back to a vertical split,
++            // which also handles tall panels beside stacked panels.
++            val useHorizontal = horizontal != null
++            if (useHorizontal) {
++                val gap = horizontal!!
++                val cut = (gap.start + gap.end) / 2
++                val first = PanelRegion(region.left, region.top, region.right, cut)
++                val second = PanelRegion(region.left, cut, region.right, region.bottom)
++                return split(first, depth + 1) + split(second, depth + 1)
++            } else {
++                val gap = vertical!!
++                val cut = (gap.start + gap.end) / 2
++                val left = PanelRegion(region.left, region.top, cut, region.bottom)
++                val right = PanelRegion(cut, region.top, region.right, region.bottom)
++                return if (rtl) split(right, depth + 1) + split(left, depth + 1)
++                else split(left, depth + 1) + split(right, depth + 1)
+             }
+-            if (begin >= 0 && limit - begin >= 4) found.add(begin until limit)
+-            return found
+         }
+-        val yBands = bands(h, ::gutterRow).filter { it.first > h/40 && it.last < h-h/40 }
+-        val xBands = bands(w, ::gutterCol).filter { it.first > w/40 && it.last < w-w/40 }
+-        fun cuts(size: Int, gutters: List<IntRange>): List<Int> = (listOf(0) + gutters.map { (it.first + it.last + 1)/2 } + listOf(size)).distinct().sorted()
+-        val ys = cuts(h, yBands); val xs = cuts(w, xBands)
+-        val count = (ys.size-1) * (xs.size-1)
+-        if (count <= 1 || count > 30) return listOf(src)
++
++        val regions = split(PanelRegion(0, 0, width, height), 0)
++            .filter { it.right - it.left >= minRegionWidth && it.bottom - it.top >= minRegionHeight }
++        if (regions.size <= 1 || regions.size > maxPanels) return listOf(src)
++
+         val result = mutableListOf<Bitmap>()
+-        for (yi in 0 until ys.size-1) {
+-            val xOrder = if (rtl) (xs.size-2 downTo 0) else (0 until xs.size-1)
+-            for (xi in xOrder) {
+-                val l=xs[xi]; val r=xs[xi+1]; val t=ys[yi]; val b=ys[yi+1]
+-                if (r-l < w/10 || b-t < h/12) continue
+-                val left=(l.toFloat()/w*src.width).toInt().coerceIn(0,src.width-1)
+-                val top=(t.toFloat()/h*src.height).toInt().coerceIn(0,src.height-1)
+-                val right=(r.toFloat()/w*src.width).toInt().coerceIn(left+1,src.width)
+-                val bottom=(b.toFloat()/h*src.height).toInt().coerceIn(top+1,src.height)
+-                result.add(Bitmap.createBitmap(src,left,top,right-left,bottom-top))
++
++        for (region in regions) {
++            val left = (region.left.toFloat() / width * src.width).toInt().coerceIn(0, src.width - 1)
++            val top = (region.top.toFloat() / height * src.height).toInt().coerceIn(0, src.height - 1)
++            val right = (region.right.toFloat() / width * src.width).toInt().coerceIn(left + 1, src.width)
++            val bottom = (region.bottom.toFloat() / height * src.height).toInt().coerceIn(top + 1, src.height)
++            if ((right - left) * (bottom - top) >= src.width * src.height * 0.025f) {
++                result.add(Bitmap.createBitmap(src, left, top, right - left, bottom - top))
+             }
+         }
+         return if (result.size > 1) result else listOf(src)
+     }
