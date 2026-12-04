@@ -85,6 +85,22 @@ jobs:
       - name: Apply Xteink branding and remove duplicate setting labels
         run: python3 scripts/apply-branding.py
 
+      - name: Apply user-friendly conversion errors and archive signature detection
+        run: git apply --recount patches/conversion-error-handling.patch
+
+      - name: Set release version
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("app/build.gradle.kts")
+          source = path.read_text()
+          source = source.replace("versionCode = 1", "versionCode = 2")
+          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.1.1-alpha"')
+          if 'versionName = "0.1.1-alpha"' not in source:
+              raise SystemExit("Failed to set app version to 0.1.1-alpha")
+          path.write_text(source)
+          PY
+
       - name: Upload restored source for maintenance
         uses: actions/upload-artifact@v6
         with:
@@ -137,10 +153,10 @@ jobs:
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
           cp app/build/outputs/apk/release/app-release.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
 
       - uses: actions/upload-artifact@v6
         with:
@@ -158,20 +174,28 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-alpha
-          name: Xteink CBZ & CBR converter v0.1.0-alpha
+          tag_name: v0.1.1-alpha
+          name: Xteink CBZ & CBR converter v0.1.1-alpha
           prerelease: true
           generate_release_notes: true
           body: |
-            ## Xteink CBZ & CBR converter 0.1.0-alpha
+            ## Xteink CBZ & CBR converter 0.1.1-alpha
 
-            Первый публичный предварительный выпуск Android-приложения.
+            This update improves conversion reliability and error reporting.
 
-            **Установка:** скачайте файл Xteink-CBZ-CBR-converter-0.1.0-alpha.apk. Это APK, подписанный постоянным ключом проекта, поэтому последующие версии, подписанные тем же ключом, можно устанавливать поверх без удаления приложения.
+            **What's new**
+            - Detect CBZ/CBR archive formats by file signature instead of filename extension.
+            - Show clearer messages for damaged or unsupported ZIP/RAR archives.
+            - Improve handling of memory, file access, storage and output-writing failures.
+            - Remove incomplete output files after failed conversions.
+            - Record technical conversion errors in the Android system log for troubleshooting.
+            - Apply the same readable error messages to batch conversion.
 
-            Файл с суффиксом -unsigned — неподписанный release-вариант для проверки сборки; напрямую установить его нельзя.
+            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. This APK is signed with the project's permanent signing key, so it can be installed as an update over the previous version.
+
+            The file with the `-unsigned` suffix is an unsigned build for verification and cannot be installed directly.
           files: |
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.0-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
