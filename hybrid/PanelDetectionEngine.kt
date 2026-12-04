@@ -58,10 +58,14 @@ internal object PanelDetectionEngine {
 
             val h = bestSplit(gray, width, height, region, true, background)
             val v = bestSplit(gray, width, height, region, false, background)
+            // Prefer a horizontal row boundary when evidence is comparable.
+            // This preserves top-to-bottom reading order for ordinary page grids;
+            // a clearly stronger vertical boundary still wins for asymmetric layouts.
             val chosen = when {
                 h == null -> v
                 v == null -> h
-                else -> if (h.confidence >= v.confidence) h else v
+                h.confidence + 0.08f >= v.confidence -> h
+                else -> v
             }
             if (chosen == null || chosen.confidence < 0.70f) {
                 output.add(region)
