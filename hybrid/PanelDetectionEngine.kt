@@ -168,7 +168,7 @@ internal object PanelDetectionEngine {
             it.copy(start = it.start + axisStart, end = it.end + axisStart)
         }
         // Dark-margin evidence is only trusted as a narrow line, not as a broad dark scene.
-        if (background >= 150) strongProposals += runs(darkProfile, 0.94f, minGap, DARK).map {
+        if (background >= 150 || background <= 28) strongProposals += runs(darkProfile, 0.94f, minGap, DARK).map {
             it.copy(start = it.start + axisStart, end = it.end + axisStart)
         }
         proposals += strongProposals
@@ -247,12 +247,28 @@ internal object PanelDetectionEngine {
             val to = min(region.bottom, cut + radius)
             val rowFlags = BooleanArray(to - from)
             for (y in from until to) {
+                // Use the row's own dominant tone as its local background.
+                // This is important for lettering inside a white speech balloon:
+                // the page-wide background may be dark artwork around the balloon.
+                val histogram = IntArray(256)
+                for (x in region.left until region.right) histogram[gray[y * w + x]]++
+                val midpoint = (region.width + 1) / 2
+                var accumulated = 0
+                var rowBackground = 0
+                for (tone in histogram.indices) {
+                    accumulated += histogram[tone]
+                    if (accumulated >= midpoint) {
+                        rowBackground = tone
+                        break
+                    }
+                }
+
                 var shortRuns = 0
                 var ink = 0
                 var inRun = false
                 var runLength = 0
                 for (x in region.left until region.right) {
-                    val foreground = abs(gray[y * w + x] - background) >= contrast
+                    val foreground = abs(gray[y * w + x] - rowBackground) >= contrast
                     if (foreground) {
                         ink++
                         if (!inRun) { inRun = true; runLength = 0 }
