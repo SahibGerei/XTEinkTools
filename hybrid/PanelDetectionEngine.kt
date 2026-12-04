@@ -195,6 +195,8 @@ internal object PanelDetectionEngine {
             if (center < minChild || axisSize - center < minChild) continue
             val support = cluster.maxOf { it.score }
             val sources = cluster.fold(0) { acc, c -> acc or c.source }
+            // SoftSplit is a fallback: it must agree with at least one stronger method.
+            if ((sources and SOFT) != 0 && (sources and (XY or CC or DARK)) == 0) continue
             val agreement = Integer.bitCount(sources)
             val confidence = (support + (agreement - 1).coerceAtLeast(0) * 0.09f)
                 .coerceAtMost(0.99f)
@@ -262,15 +264,14 @@ internal object PanelDetectionEngine {
                 minA = min(minA, a); maxA = max(maxA, a)
                 minC = min(minC, c); maxC = max(maxC, c)
                 area++
-                val neighbors = intArrayOf(p - cw, p + cw, p - 1, p + 1)
-                for ((nIndex, n) in neighbors.withIndex()) {
-                    if (n < 0 || n >= mask.size) continue
-                    if ((nIndex == 2 && c == 0) || (nIndex == 3 && c == cw - 1)) continue
-                    if (mask[n] && !visited[n]) {
-                        visited[n] = true
-                        queue[tail++] = n
-                    }
-                }
+                val up = p - cw
+                val down = p + cw
+                val left = p - 1
+                val right = p + 1
+                if (up >= 0 && mask[up] && !visited[up]) { visited[up] = true; queue[tail++] = up }
+                if (down < mask.size && mask[down] && !visited[down]) { visited[down] = true; queue[tail++] = down }
+                if (c > 0 && mask[left] && !visited[left]) { visited[left] = true; queue[tail++] = left }
+                if (c + 1 < cw && mask[right] && !visited[right]) { visited[right] = true; queue[tail++] = right }
             }
             val spanA = maxA - minA + 1
             val spanC = maxC - minC + 1
