@@ -45,8 +45,8 @@ internal object PanelDetectionEngine {
             (((c ushr 16 and 255) * 299 + (c ushr 8 and 255) * 587 + (c and 255) * 114) / 1000)
         }
         val background = estimateBackground(gray, width, height)
-        val minW = max(18, width / 22)
-        val minH = max(18, height / 22)
+        val minW = max(14, width / 35)
+        val minH = max(14, height / 35)
         val output = mutableListOf<Region>()
 
         fun recurse(region: Region, depth: Int) {
@@ -105,7 +105,7 @@ internal object PanelDetectionEngine {
 
         val cleaned = output.filter { r ->
             r.width >= minW && r.height >= minH &&
-                r.area >= width.toLong() * height / 180L &&
+                r.area >= width.toLong() * height / 600L &&
                 !isBorderOnly(gray, width, r)
         }
         if (cleaned.size <= 1 || cleaned.size > 40) return listOf(Region(0, 0, width, height))
@@ -140,7 +140,7 @@ internal object PanelDetectionEngine {
         val crossSize = crossEnd - crossStart
         if (axisSize < 48 || crossSize < 48) return null
 
-        val minChild = max(16, axisSize / 14)
+        val minChild = max(14, axisSize / 24)
         val minGap = max(3, min(8, axisSize / 180))
         val profile = FloatArray(axisSize)
         val darkProfile = FloatArray(axisSize)
@@ -340,7 +340,10 @@ internal object PanelDetectionEngine {
         val variance = sum2 / count - mean * mean
         val darkRatio = dark.toFloat() / count
         val aspect = region.width.toFloat() / max(1, region.height)
-        val narrow = aspect < 0.16f || aspect > 6.0f
-        return narrow && darkRatio > 0.92f && variance < 180.0
+        val narrow = aspect < 0.10f || aspect > 10.0f
+        val tiny = region.area < w.toLong() * (gray.size / w) / 100L
+        // Reject only a genuinely tiny, near-uniform border sliver. Narrow artwork
+        // panels and small inset panels must remain eligible output regions.
+        return narrow && tiny && darkRatio > 0.97f && variance < 55.0
     }
 }
