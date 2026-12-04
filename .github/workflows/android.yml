@@ -88,6 +88,9 @@ jobs:
       - name: Apply user-friendly conversion errors and archive signature detection
         run: git apply --recount patches/conversion-error-handling.patch
 
+      - name: Improve automatic panel detection with recursive XY-cut
+        run: git apply --recount patches/panel-detection-xycut.patch
+
       - name: Set release version
         run: |
           python3 - <<'PY'
