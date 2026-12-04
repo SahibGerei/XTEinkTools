@@ -88,14 +88,11 @@ jobs:
       - name: Apply user-friendly conversion errors and archive signature detection
         run: git apply --recount patches/conversion-error-handling.patch
 
-      - name: Improve automatic panel detection with recursive XY-cut
-        run: git apply --recount patches/panel-detection-xycut.patch
+      - name: Install hybrid panel detection engine
+        run: python3 scripts/apply-hybrid-panel-detection.py
 
-      - name: Prevent isolated black panel borders in Panel-by-Panel output
-        run: python3 scripts/apply-panel-detection-quality.py
-
-      - name: Run synthetic panel segmentation regression tests
-        run: python3 scripts/test-panel-detection-synthetic.py
+      - name: Test hybrid panel detection engine
+        run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Set release version
         run: |
@@ -171,13 +168,6 @@ jobs:
         with:
           name: Xteink-CBZ-CBR-converter-release-unsigned
           path: release-artifact/*.apk
-          if-no-files-found: error
-
-      - name: Upload synthetic panel regression corpus
-        uses: actions/upload-artifact@v6
-        with:
-          name: panel-detection-synthetic-regression
-          path: build/panel-regression/**
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v6
