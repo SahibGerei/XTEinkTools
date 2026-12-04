@@ -39,6 +39,33 @@ jobs:
           tar -xzf project-source.tar.gz -C /tmp
           cp -a /tmp/XTEinkTools/. .
 
+      - name: Add Maven Central mirror for test dependencies
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          candidates = [
+              Path("settings.gradle.kts"),
+              Path("build.gradle.kts"),
+              Path("app/build.gradle.kts"),
+          ]
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          changed = []
+          for path in candidates:
+              if not path.exists():
+                  continue
+              source = path.read_text(encoding="utf-8")
+              if mirror in source:
+                  continue
+              if "mavenCentral()" in source:
+                  source = source.replace("mavenCentral()", mirror + "\\n            mavenCentral()")
+                  path.write_text(source, encoding="utf-8")
+                  changed.append(str(path))
+          if not changed:
+              raise SystemExit("Could not find mavenCentral() in Gradle configuration")
+          print("Added Maven Central mirror to: " + ", ".join(changed))
+          PY
+
       - name: Apply CBR support
         run: git apply patches/cbr-support.patch
 
