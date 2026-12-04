@@ -159,11 +159,17 @@ internal object PanelDetectionEngine {
         }
 
         val proposals = mutableListOf<Candidate>()
-        proposals += runs(profile, 0.94f, minGap, XY)
+        proposals += runs(profile, 0.94f, minGap, XY).map {
+            it.copy(start = it.start + axisStart, end = it.end + axisStart)
+        }
         // Dark-margin evidence is only trusted as a narrow line, not as a broad dark scene.
-        if (background >= 150) proposals += runs(darkProfile, 0.94f, minGap, DARK)
+        if (background >= 150) proposals += runs(darkProfile, 0.94f, minGap, DARK).map {
+            it.copy(start = it.start + axisStart, end = it.end + axisStart)
+        }
         // Soft splits are weaker and are accepted only when another detector corroborates them.
-        proposals += runs(profile, 0.82f, max(minGap, axisSize / 120), SOFT)
+        proposals += runs(profile, 0.82f, max(minGap, axisSize / 120), SOFT).map {
+            it.copy(start = it.start + axisStart, end = it.end + axisStart)
+        }
 
         // Connected-component pass: long, thin connected background corridors are
         // independent evidence for a gutter in difficult/non-uniform layouts.
@@ -192,7 +198,8 @@ internal object PanelDetectionEngine {
         var best: Split? = null
         for (cluster in clusters) {
             val center = cluster.map { (it.start + it.end) / 2 }.average().toInt()
-            if (center < minChild || axisSize - center < minChild) continue
+            val localCenter = center - axisStart
+            if (localCenter < minChild || axisSize - localCenter < minChild) continue
             val support = cluster.maxOf { it.score }
             val sources = cluster.fold(0) { acc, c -> acc or c.source }
             // SoftSplit is a fallback: it must agree with at least one stronger method.
