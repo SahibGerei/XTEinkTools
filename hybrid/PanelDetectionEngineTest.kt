@@ -64,4 +64,29 @@ class PanelDetectionEngineTest {
         c.art(5, 5, 235, 315, 3)
         assertEquals(1, PanelDetectionEngine.detect(c.width, c.height, c.pixels, false).size)
     }
+
+    @Test fun preservesTopToBottomThenLeftToRightOrder() {
+        val c = Canvas(240, 320, 255)
+        c.art(8, 8, 116, 156, 1); c.art(124, 8, 232, 156, 2)
+        c.art(8, 164, 116, 312, 3); c.art(124, 164, 232, 312, 4)
+        val panels = PanelDetectionEngine.detect(c.width, c.height, c.pixels, false)
+        assertEquals(4, panels.size)
+        assertTrue(panels[0].top < panels[2].top)
+        assertTrue(panels[0].left < panels[1].left)
+        assertTrue(panels[1].top < panels[2].top)
+    }
+
+    @Test fun detectsPanelsWithColoredArtwork() {
+        val c = Canvas(240, 320, 255)
+        val colors = listOf(0xffff4444.toInt(), 0xff44aaee.toInt(),
+            0xff44cc77.toInt(), 0xffffcc33.toInt())
+        val boxes = listOf(8 to 8, 124 to 8, 8 to 164, 124 to 164)
+        for (i in boxes.indices) {
+            val (l, t) = boxes[i]
+            val color = colors[i]
+            for (y in t + 5 until t + 143) for (x in l + 5 until l + 103)
+                c.pixels[y * c.width + x] = color
+        }
+        assertEquals(4, PanelDetectionEngine.detect(c.width, c.height, c.pixels, false).size)
+    }
 }
