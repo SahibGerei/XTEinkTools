@@ -6,7 +6,7 @@ Notable changes are listed here. Versions before the first public release are de
 
 - Future changes will be listed here.
 
-## 0.1.1-alpha
+## 0.1.1-alpha (2026-12-04)
 
 - Detect CBZ/CBR archive formats by file signature rather than filename extension.
 - Add clearer error messages for damaged or unsupported archives and file access failures.
