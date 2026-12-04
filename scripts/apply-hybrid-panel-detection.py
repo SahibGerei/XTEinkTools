@@ -6,14 +6,12 @@ root = Path(".")
 main = root / "app/src/main/java/com/xteink/tools/MainActivity.kt"
 source = main.read_text(encoding="utf-8")
 
-start = source.find("    private data class PanelRegion(")
-if start < 0:
-    raise SystemExit("Could not locate the old PanelRegion detector")
-
-# Find the complete detectPanels function using balanced braces.
-fn = source.find("    private fun detectPanels(", start)
+# Replace the original detector from the panel-by-panel patch. Do not depend
+# on the obsolete XY-cut patch being applied before this overlay.
+fn = source.find("    private fun detectPanels(")
 if fn < 0:
     raise SystemExit("Could not locate detectPanels")
+start = fn
 brace = source.find("{", fn)
 depth = 0
 end = None
