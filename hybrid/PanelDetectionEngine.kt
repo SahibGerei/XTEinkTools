@@ -280,7 +280,7 @@ internal object PanelDetectionEngine {
                 }
                 if (inRun && runLength in 1..max(24, region.width / 32)) shortRuns++
                 val inkRatio = ink.toFloat() / max(1, region.width)
-                rowFlags[y - from] = shortRuns >= 3 && inkRatio in 0.002f..0.16f
+                rowFlags[y - from] = shortRuns >= 3 && inkRatio in 0.002f..0.30f
             }
             fun hasLine(sideFrom: Int, sideTo: Int): Boolean {
                 var groups = 0
