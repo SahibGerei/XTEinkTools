@@ -163,21 +163,25 @@ internal object PanelDetectionEngine {
         }
 
         val proposals = mutableListOf<Candidate>()
-        proposals += runs(profile, 0.94f, minGap, XY).map {
+        val strongProposals = mutableListOf<Candidate>()
+        strongProposals += runs(profile, 0.94f, minGap, XY).map {
             it.copy(start = it.start + axisStart, end = it.end + axisStart)
         }
         // Dark-margin evidence is only trusted as a narrow line, not as a broad dark scene.
-        if (background >= 150) proposals += runs(darkProfile, 0.94f, minGap, DARK).map {
+        if (background >= 150) strongProposals += runs(darkProfile, 0.94f, minGap, DARK).map {
             it.copy(start = it.start + axisStart, end = it.end + axisStart)
         }
+        proposals += strongProposals
         // Soft splits are weaker and are accepted only when another detector corroborates them.
         proposals += runs(profile, 0.82f, max(minGap, axisSize / 120), SOFT).map {
             it.copy(start = it.start + axisStart, end = it.end + axisStart)
         }
 
-        // Connected-component pass: long, thin connected background corridors are
-        // independent evidence for a gutter in difficult/non-uniform layouts.
-        proposals += connectedCorridors(gray, w, region, horizontal, background)
+        // Connected-component analysis is the expensive fallback. Run it only when
+        // projection/dark-margin evidence is insufficient, not on every obvious gutter.
+        if (strongProposals.isEmpty()) {
+            proposals += connectedCorridors(gray, w, region, horizontal, background)
+        }
 
         // StripPlan pass adds a small confidence bonus on long, narrow source regions.
         if (max(region.width, region.height).toFloat() / max(1, min(region.width, region.height)) > 2.2f) {
