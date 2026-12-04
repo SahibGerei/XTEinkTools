@@ -231,7 +231,7 @@ internal object PanelDetectionEngine {
     /**
      * Conservative text guard. Comic lettering produces repeated rows of short,
      * high-contrast strokes. If such rows occur on both sides of a proposed
-     * horizontal cut, or continue across a proposed vertical cut, the cut is
+     * horizontal cut near the lettering, or continue across a proposed vertical cut, the cut is
      * more likely to pass through lettering/dialogue than through a panel gutter.
      *
      * This intentionally prefers keeping a large panel intact over splitting a phrase.
@@ -276,7 +276,7 @@ internal object PanelDetectionEngine {
                 }
                 return groups >= 1
             }
-            return hasLine(from, cut) && hasLine(cut, to)
+            return hasLine(from, cut) || hasLine(cut, to)
         }
 
         // For a vertical cut, look for multiple horizontal lettering rows with
