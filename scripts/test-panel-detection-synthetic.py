@@ -130,7 +130,7 @@ def make_cases():
     # Splash page: one panel with a strong internal horizontal graphic stripe.
     p = Page(240, 320, 255)
     p.texture(8, 8, 232, 312, 9)
-    p.rect(8, 158, 232, 161, 255)
+    p.rect(60, 158, 180, 161, 255)
     cases["single_splash_internal_stripe"] = (p, 1)
 
     # Staggered layout: top row is one wide panel; bottom row has two panels.
