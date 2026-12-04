@@ -6,6 +6,14 @@ Notable changes are listed here. Versions before the first public release are de
 
 - Future changes will be listed here.
 
+## 0.1.1-alpha
+
+- Detect CBZ/CBR archive formats by file signature rather than filename extension.
+- Add clearer error messages for damaged or unsupported archives and file access failures.
+- Improve handling of memory and output-writing failures; remove incomplete output files.
+- Add technical conversion diagnostics to the Android system log.
+- Use readable error messages in batch conversion.
+
 ## 0.1.0-alpha
 
 - Android app for CBZ/CBR to XTC/XTCH conversion.
