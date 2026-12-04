@@ -194,7 +194,7 @@ internal object PanelDetectionEngine {
         for (candidate in proposals.sortedBy { it.start }) {
             val existing = clusters.lastOrNull()
             if (existing != null && abs(existing.map { (it.start + it.end) / 2 }.average() -
-                        (candidate.start + candidate.end) / 2.0) <= max(3, axisSize * 0.025)) {
+                        (candidate.start + candidate.end) / 2.0) <= max(3.0, axisSize * 0.025)) {
                 existing.add(candidate)
             } else clusters.add(mutableListOf(candidate))
         }
