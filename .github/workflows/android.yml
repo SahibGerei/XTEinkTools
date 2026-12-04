@@ -58,7 +58,7 @@ jobs:
               if mirror in source:
                   continue
               if "mavenCentral()" in source:
-                  source = source.replace("mavenCentral()", mirror + "\\n            mavenCentral()")
+                  source = source.replace("mavenCentral()", mirror + "\n            mavenCentral()")
                   path.write_text(source, encoding="utf-8")
                   changed.append(str(path))
           if not changed:
