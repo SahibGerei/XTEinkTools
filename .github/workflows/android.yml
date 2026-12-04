@@ -172,7 +172,7 @@ jobs:
 
       - name: Publish GitHub Release
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v0.1.1-alpha
           name: Xteink CBZ & CBR converter v0.1.1-alpha
