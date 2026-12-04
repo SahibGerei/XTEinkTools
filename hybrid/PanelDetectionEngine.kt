@@ -314,7 +314,7 @@ internal object PanelDetectionEngine {
                         if (!inRun) { inRun = true; length = 0 }
                         length++
                     } else if (inRun) {
-                        if (length in 1..max(24, region.width / 32)) runs++
+                        if (length in 1..max(10, region.width / 60)) runs++
                         inRun = false
                     }
                 }
@@ -323,7 +323,7 @@ internal object PanelDetectionEngine {
             }
             leftRuns = countRuns(left, cut)
             rightRuns = countRuns(cut, right)
-            if (leftRuns >= 1 && rightRuns >= 1 && leftRuns + rightRuns >= 3) matchingRows++
+            if (leftRuns >= 2 && rightRuns >= 2 && leftRuns + rightRuns >= 4) matchingRows++
             if (matchingRows >= 3) return true
         }
         return false
