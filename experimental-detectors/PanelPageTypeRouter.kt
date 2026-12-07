@@ -505,6 +505,36 @@ internal object PanelPageTypeRouter {
                 }
             }
         }
-        return finalizeSelection(regions, detector)
+        val routed = finalizeSelection(regions, detector)
+        // Do not reconsider a result that already passes the quality gate. This keeps
+        // manually reviewed/accepted layouts stable and limits the extra detector work
+        // to pages where the current router has actually failed.
+        val routedQuality = PanelDetectionQualityEvaluator.assess(width, height, argb, routed.regions)
+        if (routedQuality.accepted) return routed
+
+        val rescueCandidates = listOf(
+            PanelDetectionCandidateSelector.Candidate("router", routed.regions),
+            PanelDetectionCandidateSelector.Candidate("row_local", rowLocalCandidate ?: emptyList()),
+            PanelDetectionCandidateSelector.Candidate("topology_contact", topologyContactCandidate),
+            PanelDetectionCandidateSelector.Candidate("hybrid_topology", hybridTopologyCandidate),
+            PanelDetectionCandidateSelector.Candidate(
+                "three_band",
+                threeBandCandidate?.map { Region(it.left, it.top, it.right, it.bottom) } ?: emptyList()
+            ),
+            PanelDetectionCandidateSelector.Candidate("full_width_bands", fullWidthBandCandidate ?: emptyList()),
+            PanelDetectionCandidateSelector.Candidate("local_zone", localZoneCandidate ?: emptyList())
+        )
+        val rescue = PanelDetectionCandidateSelector.select(
+            width, height, argb, rescueCandidates,
+            PanelDetectionCandidateSelector.HIGH_QUALITY_RESCUE_POLICY
+        )
+        if (rescue != null && rescue.detector != "router" &&
+            rescue.accepted && rescue.qualityScore >= 0.90f) {
+            return routed.copy(
+                detector = "high_quality_rescue_${rescue.detector}",
+                regions = rescue.regions
+            )
+        }
+        return routed
     }
 }
