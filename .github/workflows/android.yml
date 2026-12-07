@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [ main ]
+    branches: [ main, experimental/alternative-panel-processing ]
   workflow_dispatch:
 
 permissions:
@@ -119,6 +119,12 @@ jobs:
         run: python3 scripts/apply-hybrid-panel-detection.py
 
       - name: Test hybrid panel detection engine
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Install experimental page-type router
+        run: python3 scripts/apply-experimental-panel-router.py
+
+      - name: Test experimental page-type router
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Set release version
