@@ -1,0 +1,225 @@
+package com.xteink.tools
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Multi-factor confidence estimate for a proposed panel layout.
+ *
+ * It cannot understand story semantics, but it can detect common geometric
+ * failures: missing page areas, unsupported crop edges, duplicate/overlapping
+ * boxes and unusable slivers. The score is used as a conservative rejection
+ * signal, not as proof that a crop is semantically perfect.
+ */
+internal object PanelDetectionQualityEvaluator {
+    data class Assessment(
+        val score: Float,
+        val coverage: Float,
+        val largestHole: Float,
+        val borderSupport: Float,
+        val boundaryContinuity: Float,
+        val geometry: Float,
+        val overlap: Float,
+        val readability: Float,
+        val uncoveredContent: Float,
+        val accepted: Boolean,
+        val reasons: List<String>
+    )
+
+    fun assess(
+        width: Int,
+        height: Int,
+        argb: IntArray,
+        regions: List<PanelPageTypeRouter.Region>
+    ): Assessment {
+        require(width > 0 && height > 0 && argb.size >= width * height)
+        val cover = PanelDetectionCoverageGuard.assess(width, height, regions)
+        if (regions.size < 2) {
+            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 1f, false,
+                listOf("fewer_than_two_regions"))
+        }
+
+        fun gray(x: Int, y: Int): Int {
+            val c = argb[y.coerceIn(0, height - 1) * width + x.coerceIn(0, width - 1)]
+            return ((c ushr 16 and 255) * 299 + (c ushr 8 and 255) * 587 + (c and 255) * 114) / 1000
+        }
+
+        // Score each proposed crop edge by coherent contrast along its length.
+        // Unlike a single local gradient hit, continuity rewards long border-like
+        // runs and penalizes edges that merely cross arbitrary artwork.
+        var edgeHits = 0
+        var edgeSamples = 0
+        var coherentSideScore = 0.0
+        var sideCount = 0
+        for (r in regions) {
+            val corners = if (r.polygon.size >= 4) r.polygon else listOf(
+                PanelDetectionQuadrilateralEngine.Point(r.left, r.top),
+                PanelDetectionQuadrilateralEngine.Point(r.right, r.top),
+                PanelDetectionQuadrilateralEngine.Point(r.right, r.bottom),
+                PanelDetectionQuadrilateralEngine.Point(r.left, r.bottom)
+            )
+            for (i in corners.indices) {
+                val p0 = corners[i]
+                val p1 = corners[(i + 1) % corners.size]
+                val dx = (p1.x - p0.x).toDouble()
+                val dy = (p1.y - p0.y).toDouble()
+                val length = kotlin.math.sqrt(dx * dx + dy * dy)
+                if (length < 12.0) continue
+                val nx = -dy / length
+                val ny = dx / length
+                val samples = max(12, min(160, (length / 5.0).toInt()))
+                var run = 0
+                var longestRun = 0
+                var sideHits = 0
+                for (s in 0 until samples) {
+                    val f = (s + 0.5) / samples
+                    val x = (p0.x + dx * f).toInt()
+                    val y = (p0.y + dy * f).toInt()
+                    val ax = (x + nx * 2.0).toInt().coerceIn(0, width - 1)
+                    val ay = (y + ny * 2.0).toInt().coerceIn(0, height - 1)
+                    val bx = (x - nx * 2.0).toInt().coerceIn(0, width - 1)
+                    val by = (y - ny * 2.0).toInt().coerceIn(0, height - 1)
+                    val hit = abs(gray(ax, ay) - gray(bx, by)) >= 28
+                    edgeSamples++
+                    if (hit) {
+                        edgeHits++
+                        sideHits++
+                        run++
+                        longestRun = max(longestRun, run)
+                    } else run = 0
+                }
+                val hitRatio = sideHits.toFloat() / samples
+                val runRatio = longestRun.toFloat() / samples
+                // Ignore page perimeter edges; they are not evidence of an internal panel border.
+                val isPageEdge = (p0.x <= 2 && p1.x <= 2) ||
+                    (p0.x >= width - 3 && p1.x >= width - 3) ||
+                    (p0.y <= 2 && p1.y <= 2) ||
+                    (p0.y >= height - 3 && p1.y >= height - 3)
+                if (!isPageEdge) {
+                    coherentSideScore += (runRatio * 0.7f + hitRatio * 0.3f)
+                    sideCount++
+                }
+            }
+        }
+        val borderSupport = if (edgeSamples == 0) 0.5f else edgeHits.toFloat() / edgeSamples
+        val boundaryContinuity = if (sideCount == 0) 0.5f else (coherentSideScore / sideCount).toFloat()
+
+        // Geometric coverage alone can mistake a missing panel for a harmless
+        // white gutter. Measure dense image content that falls outside all crops.
+        // Sparse, thin separator lines are ignored so real gutters do not count
+        // as lost artwork.
+        val gridColumns = 32
+        val gridRows = 44
+        var denseInk = 0
+        var denseUncoveredInk = 0
+        fun insideCrop(x: Int, y: Int): Boolean =
+            regions.any { x >= it.left && x < it.right && y >= it.top && y < it.bottom }
+        fun besideCropEdge(x: Int, y: Int): Boolean {
+            val margin = 4
+            return regions.any { r ->
+                val inX = x >= r.left - margin && x < r.right + margin
+                val inY = y >= r.top - margin && y < r.bottom + margin
+                inX && inY && (
+                    abs(x - r.left) <= margin || abs(x - r.right) <= margin ||
+                    abs(y - r.top) <= margin || abs(y - r.bottom) <= margin
+                )
+            }
+        }
+        // Sample a compact grid instead of allocating a page-sized mask. The
+        // evaluator runs repeatedly while ranking candidate layouts, so this
+        // keeps the added content check cheap enough for Android.
+        for (gy in 0 until gridRows) {
+            val y0 = gy * height / gridRows
+            val y1 = (gy + 1) * height / gridRows
+            for (gx in 0 until gridColumns) {
+                val x0 = gx * width / gridColumns
+                val x1 = (gx + 1) * width / gridColumns
+                var ink = 0
+                var outside = 0
+                var sampled = 0
+                for (y in y0 until y1 step 4) for (x in x0 until x1 step 4) {
+                    sampled++
+                    if (gray(x, y) < 185) {
+                        ink++
+                        if (!insideCrop(x, y) && !besideCropEdge(x, y)) outside++
+                    }
+                }
+                if (sampled > 0 && ink.toFloat() / sampled >= 0.10f) {
+                    denseInk += ink
+                    denseUncoveredInk += outside
+                }
+            }
+        }
+        val uncoveredContent = if (denseInk == 0) 0f else denseUncoveredInk.toFloat() / denseInk
+
+        val pageArea = width.toDouble() * height
+        val aspectScores = regions.map { r ->
+            val rw = max(1, r.right - r.left).toDouble()
+            val rh = max(1, r.bottom - r.top).toDouble()
+            val ratio = max(rw / rh, rh / rw)
+            when {
+                ratio <= 3.8 -> 1f
+                ratio >= 7.0 -> 0f
+                else -> (7.0 - ratio).toFloat() / 3.2f
+            }
+        }
+        val areaScores = regions.map { r ->
+            val fraction = ((r.right - r.left).coerceAtLeast(0).toDouble() *
+                (r.bottom - r.top).coerceAtLeast(0)) / pageArea
+            when {
+                fraction >= 0.018 -> 1f
+                fraction <= 0.004 -> 0f
+                else -> ((fraction - 0.004) / 0.014).toFloat()
+            }
+        }
+        val geometry = ((aspectScores.average() + areaScores.average()) / 2.0).toFloat()
+
+        var overlapPenalty = 0f
+        var comparisons = 0
+        for (i in regions.indices) for (j in i + 1 until regions.size) {
+            val a = regions[i]
+            val b = regions[j]
+            val iw = max(0, min(a.right, b.right) - max(a.left, b.left))
+            val ih = max(0, min(a.bottom, b.bottom) - max(a.top, b.top))
+            val intersection = iw.toDouble() * ih
+            val areaA = max(1, a.right - a.left).toDouble() * max(1, a.bottom - a.top)
+            val areaB = max(1, b.right - b.left).toDouble() * max(1, b.bottom - b.top)
+            overlapPenalty += (intersection / min(areaA, areaB)).toFloat()
+            comparisons++
+        }
+        val overlap = if (comparisons == 0) 0f else (overlapPenalty / comparisons).coerceIn(0f, 1f)
+
+        val tinyCount = regions.count { r ->
+            (r.right - r.left).coerceAtLeast(0).toDouble() *
+                (r.bottom - r.top).coerceAtLeast(0) < pageArea * 0.008
+        }
+        val readability = (1f - tinyCount.toFloat() / regions.size).coerceIn(0f, 1f)
+        val score = (cover.coverage * 0.30f +
+            borderSupport * 0.10f +
+            boundaryContinuity * 0.15f +
+            geometry * 0.15f +
+            (1f - overlap) * 0.15f +
+            readability * 0.15f).coerceIn(0f, 1f)
+
+        val reasons = mutableListOf<String>()
+        if (cover.coverage < 0.42f) reasons += "low_page_coverage"
+        if (cover.largestHole > 0.20f) reasons += "large_uncovered_area"
+        if (uncoveredContent > 0.24f) reasons += "dense_content_outside_crops"
+        if (overlap > 0.40f) reasons += "excessive_region_overlap"
+        if (readability < 0.50f) reasons += "too_many_small_regions"
+        if (borderSupport < 0.06f) reasons += "weak_crop_boundary_evidence"
+        if (boundaryContinuity < 0.12f) reasons += "no_coherent_panel_border"
+        if (score < 0.40f) reasons += "low_combined_score"
+
+        val accepted = cover.coverage >= 0.42f &&
+            cover.largestHole <= 0.20f &&
+            overlap <= 0.40f &&
+            readability >= 0.50f &&
+            boundaryContinuity >= 0.12f &&
+            uncoveredContent <= 0.24f &&
+            score >= 0.40f
+        return Assessment(score, cover.coverage, cover.largestHole, borderSupport,
+            boundaryContinuity, geometry, overlap, readability, uncoveredContent, accepted, reasons)
+    }
+}
