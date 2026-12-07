@@ -16,6 +16,8 @@ sources = [
     "PanelDetectionHybridTopologyEngine.kt",
     "PanelDetectionLocalZoneEngine.kt",
     "PanelDetectionQualityEvaluator.kt",
+    "PanelDetectionAmbiguityEvaluator.kt",
+    "PanelDetectionCandidateSelector.kt",
     "PanelDetectionCoverageGuard.kt",
     "PanelDetectionHorizontalBandMerge.kt",
     "PanelDetectionQuadrilateralEngine.kt",
@@ -78,6 +80,13 @@ if not test_source.is_file():
     raise SystemExit(f"Missing router smoke test: {test_source}")
 (test_dir / "PanelPageTypeRouterSmokeTest.kt").write_text(
     test_source.read_text(encoding="utf-8"), encoding="utf-8"
+)
+
+selector_test = source_dir / "PanelDetectionCandidateSelectorSmokeTest.kt"
+if not selector_test.is_file():
+    raise SystemExit(f"Missing candidate selector smoke test: {selector_test}")
+(test_dir / "PanelDetectionCandidateSelectorSmokeTest.kt").write_text(
+    selector_test.read_text(encoding="utf-8"), encoding="utf-8"
 )
 
 gradle = root / "app/build.gradle.kts"
