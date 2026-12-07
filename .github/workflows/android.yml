@@ -218,21 +218,24 @@ jobs:
           prerelease: true
           generate_release_notes: true
           body: |
-            ## Xteink CBZ & CBR converter 0.1.1-alpha
+            ## Experimental test build — alternative page processing
 
-            This update improves conversion reliability and error reporting.
+            This prerelease integrates an experimental page-type router into the Android panel-by-panel conversion path.
 
-            **What's new**
-            - Detect CBZ/CBR archive formats by file signature instead of filename extension.
-            - Show clearer messages for damaged or unsupported ZIP/RAR archives.
-            - Improve handling of memory, file access, storage and output-writing failures.
-            - Remove incomplete output files after failed conversions.
-            - Record technical conversion errors in the Android system log for troubleshooting.
-            - Apply the same readable error messages to batch conversion.
+            **What's included**
+            - Page-type classification and selection between experimental panel detectors.
+            - Topology-contact, ThreeBand, RowLocal, HybridTopology and LocalZone detection routes.
+            - Conservative quality and coverage checks intended to reject fragmented or incomplete layouts.
+            - Existing CBZ/CBR conversion, preview and device settings remain part of the app.
 
-            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. This APK is signed with the project's permanent signing key, so it can be installed as an update over the previous version.
+            **Important limitations**
+            - This is an experimental test build. Panel boundaries may differ from the stable build and some pages may be segmented incorrectly.
+            - Skewed/polygon panel regions are currently cropped using rectangular bounds, not polygon masks.
+            - The Android CI smoke test passed, but this release is not a full validation against every page in the real comic corpus.
 
-            The file with the `-unsigned` suffix is an unsigned build for verification and cannot be installed directly.
+            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
+
+            The `-unsigned` APK is for build verification only and cannot be installed directly.
           files: |
             release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
             release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
