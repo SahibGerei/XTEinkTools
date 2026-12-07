@@ -516,7 +516,10 @@ internal object PanelPageTypeRouter {
             PanelDetectionCandidateSelector.Candidate("router", routed.regions),
             PanelDetectionCandidateSelector.Candidate("row_local", rowLocalCandidate ?: emptyList()),
             PanelDetectionCandidateSelector.Candidate("topology_contact", topologyContactCandidate),
-            PanelDetectionCandidateSelector.Candidate("hybrid_topology", hybridTopologyCandidate),
+            PanelDetectionCandidateSelector.Candidate(
+                "hybrid_topology",
+                hybridTopologyCandidate.map { Region(it.left, it.top, it.right, it.bottom) }
+            ),
             PanelDetectionCandidateSelector.Candidate(
                 "three_band",
                 threeBandCandidate?.map { Region(it.left, it.top, it.right, it.bottom) } ?: emptyList()
