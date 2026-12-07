@@ -86,7 +86,7 @@ if 'testImplementation("junit:junit:4.13.2")' not in g:
     marker = '    debugImplementation("androidx.compose.ui:ui-tooling")'
     if marker not in g:
         raise SystemExit("Could not locate Gradle dependency insertion point")
-    g = g.replace(marker, '    testImplementation("junit:junit:4.13.2")\\n' + marker)
+    g = g.replace(marker, '    testImplementation("junit:junit:4.13.2")\n' + marker)
     gradle.write_text(g, encoding="utf-8")
 
 print("Experimental page-type router and smoke test installed.")
