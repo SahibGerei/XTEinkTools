@@ -19,6 +19,8 @@ internal object PanelDetectionQualityEvaluator {
         val largestHole: Float,
         val borderSupport: Float,
         val boundaryContinuity: Float,
+        val sharedBoundarySupport: Float,
+        val gutterSupport: Float,
         val geometry: Float,
         val overlap: Float,
         val readability: Float,
@@ -36,7 +38,7 @@ internal object PanelDetectionQualityEvaluator {
         require(width > 0 && height > 0 && argb.size >= width * height)
         val cover = PanelDetectionCoverageGuard.assess(width, height, regions)
         if (regions.size < 2) {
-            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 1f, false,
+            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, false,
                 listOf("fewer_than_two_regions"))
         }
 
@@ -104,6 +106,72 @@ internal object PanelDetectionQualityEvaluator {
         }
         val borderSupport = if (edgeSamples == 0) 0.5f else edgeHits.toFloat() / edgeSamples
         val boundaryContinuity = if (sideCount == 0) 0.5f else (coherentSideScore / sideCount).toFloat()
+
+        // Diagnostic-only: measure whether internal crop edges have matching
+        // edges on neighboring regions, and whether the seam pixel is neutral.
+        // These metrics do not affect acceptance or modify any detector output.
+        var internalEdgeLength = 0.0
+        var matchedEdgeLength = 0.0
+        var gutterSamples = 0
+        var neutralGutterSamples = 0
+        val edgeTolerance = 6
+        for (i in regions.indices) {
+            val a = regions[i]
+            val edges = listOf(
+                Triple(true, a.left, a.top, a.right - a.left),
+                Triple(true, a.left, a.bottom, a.right - a.left),
+                Triple(false, a.top, a.left, a.bottom - a.top),
+                Triple(false, a.top, a.right, a.bottom - a.top)
+            )
+            for ((horizontal, start, fixed, length) in edges) {
+                if (length <= 0) continue
+                val outer = if (horizontal) fixed <= 2 || fixed >= height - 3
+                    else fixed <= 2 || fixed >= width - 3
+                if (outer) continue
+                internalEdgeLength += length.toDouble()
+                var bestOverlap = 0
+                var bestRegion: PanelPageTypeRouter.Region? = null
+                for (j in regions.indices) {
+                    if (i == j) continue
+                    val b = regions[j]
+                    val otherFixed = if (horizontal) {
+                        minOf(abs(b.top - fixed), abs(b.bottom - fixed))
+                    } else {
+                        minOf(abs(b.left - fixed), abs(b.right - fixed))
+                    }
+                    if (otherFixed > edgeTolerance) continue
+                    val bStart = if (horizontal) b.left else b.top
+                    val bEnd = if (horizontal) b.right else b.bottom
+                    val overlap = max(0, min(start + length, bEnd) - max(start, bStart))
+                    if (overlap > bestOverlap) {
+                        bestOverlap = overlap
+                        bestRegion = b
+                    }
+                }
+                if (bestRegion != null && bestOverlap >= (length * 0.25).toInt()) {
+                    matchedEdgeLength += bestOverlap.toDouble()
+                    val b = bestRegion
+                    val bStart = if (horizontal) b.left else b.top
+                    val bEnd = if (horizontal) b.right else b.bottom
+                    val from = max(start, bStart)
+                    val until = min(start + length, bEnd)
+                    val step = max(1, (until - from) / 80)
+                    var pos = from
+                    while (pos < until) {
+                        val x = if (horizontal) pos else fixed
+                        val y = if (horizontal) fixed else pos
+                        val seam = gray(x, y)
+                        gutterSamples++
+                        if (seam >= 220 || seam <= 45) neutralGutterSamples++
+                        pos += step
+                    }
+                }
+            }
+        }
+        val sharedBoundarySupport = if (internalEdgeLength <= 0.0) 0f
+            else (matchedEdgeLength / internalEdgeLength).toFloat().coerceIn(0f, 1f)
+        val gutterSupport = if (gutterSamples == 0) 0f
+            else neutralGutterSamples.toFloat() / gutterSamples
 
         // Geometric coverage alone can mistake a missing panel for a harmless
         // white gutter. Measure dense image content that falls outside all crops.
@@ -220,6 +288,6 @@ internal object PanelDetectionQualityEvaluator {
             uncoveredContent <= 0.24f &&
             score >= 0.40f
         return Assessment(score, cover.coverage, cover.largestHole, borderSupport,
-            boundaryContinuity, geometry, overlap, readability, uncoveredContent, accepted, reasons)
+            boundaryContinuity, sharedBoundarySupport, gutterSupport, geometry, overlap, readability, uncoveredContent, accepted, reasons)
     }
 }
