@@ -209,15 +209,14 @@ internal object PanelDetectionQualityEvaluator {
         if (overlap > 0.40f) reasons += "excessive_region_overlap"
         if (readability < 0.50f) reasons += "too_many_small_regions"
         if (borderSupport < 0.06f) reasons += "weak_crop_boundary_evidence"
-        if (boundaryContinuity < 0.20f) reasons += "no_coherent_panel_border"
+        if (boundaryContinuity < 0.12f) reasons += "no_coherent_panel_border"
         if (score < 0.40f) reasons += "low_combined_score"
 
         val accepted = cover.coverage >= 0.42f &&
-            borderSupport >= 0.06f &&
             cover.largestHole <= 0.20f &&
             overlap <= 0.40f &&
             readability >= 0.50f &&
-            boundaryContinuity >= 0.20f &&
+            boundaryContinuity >= 0.12f &&
             uncoveredContent <= 0.24f &&
             score >= 0.40f
         return Assessment(score, cover.coverage, cover.largestHole, borderSupport,
