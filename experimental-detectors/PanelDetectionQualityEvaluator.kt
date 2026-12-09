@@ -186,7 +186,7 @@ internal object PanelDetectionQualityEvaluator {
         data class InternalEdge(val horizontal: Boolean, val fixed: Int, val start: Int, val end: Int)
         var internalEdgeCount = 0
         var weakInternalEdgeCount = 0
-        var internalEdgeLength = 0
+        var auditedEdgeLength = 0
         var continuityLengthSum = 0.0
         var strongEdgeLength = 0
         for (i in regions.indices) {
@@ -238,16 +238,16 @@ internal object PanelDetectionQualityEvaluator {
                 val hitRatio = hits.toFloat() / samples
                 val runRatio = longestRun.toFloat() / samples
                 internalEdgeCount++
-                internalEdgeLength += span
+                auditedEdgeLength += span
                 continuityLengthSum += runRatio * span
                 if (hitRatio >= 0.22f && runRatio >= 0.16f) strongEdgeLength += span
                 else weakInternalEdgeCount++
             }
         }
-        val internalBoundaryContinuity = if (internalEdgeLength == 0) 0f
-            else (continuityLengthSum / internalEdgeLength).toFloat()
-        val strongInternalEdgeFraction = if (internalEdgeLength == 0) 0f
-            else strongEdgeLength.toFloat() / internalEdgeLength
+        val internalBoundaryContinuity = if (auditedEdgeLength == 0) 0f
+            else (continuityLengthSum / auditedEdgeLength).toFloat()
+        val strongInternalEdgeFraction = if (auditedEdgeLength == 0) 0f
+            else strongEdgeLength.toFloat() / auditedEdgeLength
 
         // Geometric coverage alone can mistake a missing panel for a harmless
         // white gutter. Measure dense image content that falls outside all crops.
