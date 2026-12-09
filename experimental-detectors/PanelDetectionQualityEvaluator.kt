@@ -189,7 +189,6 @@ internal object PanelDetectionQualityEvaluator {
         var internalEdgeLength = 0
         var continuityLengthSum = 0.0
         var strongEdgeLength = 0
-        val internalEdges = mutableListOf<InternalEdge>()
         for (i in regions.indices) {
             val a = regions[i]
             val sides = listOf(
@@ -221,8 +220,7 @@ internal object PanelDetectionQualityEvaluator {
                     }
                 }
                 val span = bestEnd - bestStart
-                if (span < max(12, (edge.end - edge.start) * 0.25)) continue
-                internalEdges += InternalEdge(edge.horizontal, edge.fixed, bestStart, bestEnd)
+                if (span < max(12, ((edge.end - edge.start) * 0.25).toInt())) continue
                 val samples = max(12, min(160, (span / 5.0).toInt()))
                 var hits = 0
                 var run = 0
