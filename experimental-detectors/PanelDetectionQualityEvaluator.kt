@@ -45,7 +45,7 @@ internal object PanelDetectionQualityEvaluator {
         require(width > 0 && height > 0 && argb.size >= width * height)
         val cover = PanelDetectionCoverageGuard.assess(width, height, regions)
         if (regions.size < 2) {
-            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 0f, 0, 0, 0f, 0f, 0, 0f, 0f, 1f, false,
+            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 0f, 0, 0, 0f, 0f, 0, 0f, 0f, 1f, 1f, false,
                 listOf("fewer_than_two_regions"))
         }
 
