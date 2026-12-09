@@ -21,6 +21,10 @@ internal object PanelDetectionQualityEvaluator {
         val boundaryContinuity: Float,
         val sharedBoundarySupport: Float,
         val gutterSupport: Float,
+        val internalBoundaryContinuity: Float,
+        val strongInternalEdgeFraction: Float,
+        val internalEdgeCount: Int,
+        val weakInternalEdgeCount: Int,
         val geometry: Float,
         val overlap: Float,
         val readability: Float,
@@ -38,7 +42,7 @@ internal object PanelDetectionQualityEvaluator {
         require(width > 0 && height > 0 && argb.size >= width * height)
         val cover = PanelDetectionCoverageGuard.assess(width, height, regions)
         if (regions.size < 2) {
-            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, false,
+            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 0f, 0, 0, 0f, 0f, 0f, 1f, false,
                 listOf("fewer_than_two_regions"))
         }
 
@@ -174,6 +178,79 @@ internal object PanelDetectionQualityEvaluator {
         val gutterSupport = if (gutterSamples == 0) 0f
             else neutralGutterSamples.toFloat() / gutterSamples
 
+        // Diagnostic-only audit of actual internal crop seams. A seam counts only
+        // where another region shares a collinear edge over a meaningful extent.
+        // For each shared segment, measure contrast across its normal and the
+        // longest uninterrupted run. This separates a long coherent panel rule
+        // from isolated artwork edges that happen to touch a crop boundary.
+        data class InternalEdge(val horizontal: Boolean, val fixed: Int, val start: Int, val end: Int)
+        var internalEdgeCount = 0
+        var weakInternalEdgeCount = 0
+        var internalEdgeLength = 0
+        var continuityLengthSum = 0.0
+        var strongEdgeLength = 0
+        val internalEdges = mutableListOf<InternalEdge>()
+        for (i in regions.indices) {
+            val a = regions[i]
+            val sides = listOf(
+                InternalEdge(true, a.top, a.left, a.right),
+                InternalEdge(true, a.bottom, a.left, a.right),
+                InternalEdge(false, a.left, a.top, a.bottom),
+                InternalEdge(false, a.right, a.top, a.bottom)
+            )
+            for (edge in sides) {
+                val pageEdge = if (edge.horizontal) edge.fixed <= 2 || edge.fixed >= height - 3
+                    else edge.fixed <= 2 || edge.fixed >= width - 3
+                if (pageEdge) continue
+                var bestStart = edge.start
+                var bestEnd = edge.start
+                for (j in regions.indices) {
+                    if (i == j) continue
+                    val b = regions[j]
+                    val fixedGap = if (edge.horizontal)
+                        min(abs(b.top - edge.fixed), abs(b.bottom - edge.fixed))
+                    else min(abs(b.left - edge.fixed), abs(b.right - edge.fixed))
+                    if (fixedGap > edgeTolerance) continue
+                    val otherStart = if (edge.horizontal) b.left else b.top
+                    val otherEnd = if (edge.horizontal) b.right else b.bottom
+                    val overlapStart = max(edge.start, otherStart)
+                    val overlapEnd = min(edge.end, otherEnd)
+                    if (overlapEnd - overlapStart > bestEnd - bestStart) {
+                        bestStart = overlapStart
+                        bestEnd = overlapEnd
+                    }
+                }
+                val span = bestEnd - bestStart
+                if (span < max(12, (edge.end - edge.start) * 0.25)) continue
+                internalEdges += InternalEdge(edge.horizontal, edge.fixed, bestStart, bestEnd)
+                val samples = max(12, min(160, (span / 5.0).toInt()))
+                var hits = 0
+                var run = 0
+                var longestRun = 0
+                for (sampleIndex in 0 until samples) {
+                    val f = (sampleIndex + 0.5) / samples
+                    val position = (bestStart + span * f).toInt()
+                    val x1 = if (edge.horizontal) position else edge.fixed - 2
+                    val y1 = if (edge.horizontal) edge.fixed - 2 else position
+                    val x2 = if (edge.horizontal) position else edge.fixed + 2
+                    val y2 = if (edge.horizontal) edge.fixed + 2 else position
+                    val hit = abs(gray(x1, y1) - gray(x2, y2)) >= 28
+                    if (hit) { hits++; run++; longestRun = max(longestRun, run) } else run = 0
+                }
+                val hitRatio = hits.toFloat() / samples
+                val runRatio = longestRun.toFloat() / samples
+                internalEdgeCount++
+                internalEdgeLength += span
+                continuityLengthSum += runRatio * span
+                if (hitRatio >= 0.22f && runRatio >= 0.16f) strongEdgeLength += span
+                else weakInternalEdgeCount++
+            }
+        }
+        val internalBoundaryContinuity = if (internalEdgeLength == 0) 0f
+            else (continuityLengthSum / internalEdgeLength).toFloat()
+        val strongInternalEdgeFraction = if (internalEdgeLength == 0) 0f
+            else strongEdgeLength.toFloat() / internalEdgeLength
+
         // Geometric coverage alone can mistake a missing panel for a harmless
         // white gutter. Measure dense image content that falls outside all crops.
         // Sparse, thin separator lines are ignored so real gutters do not count
@@ -289,6 +366,8 @@ internal object PanelDetectionQualityEvaluator {
             uncoveredContent <= 0.24f &&
             score >= 0.40f
         return Assessment(score, cover.coverage, cover.largestHole, borderSupport,
-            boundaryContinuity, sharedBoundarySupport, gutterSupport, geometry, overlap, readability, uncoveredContent, accepted, reasons)
+            boundaryContinuity, sharedBoundarySupport, gutterSupport,
+            internalBoundaryContinuity, strongInternalEdgeFraction, internalEdgeCount, weakInternalEdgeCount,
+            geometry, overlap, readability, uncoveredContent, accepted, reasons)
     }
 }
