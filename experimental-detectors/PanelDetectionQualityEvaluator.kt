@@ -25,6 +25,9 @@ internal object PanelDetectionQualityEvaluator {
         val strongInternalEdgeFraction: Float,
         val internalEdgeCount: Int,
         val weakInternalEdgeCount: Int,
+        val topologySeamSupport: Float,
+        val topologyJunctionSupport: Float,
+        val topologySeamCount: Int,
         val geometry: Float,
         val overlap: Float,
         val readability: Float,
@@ -42,7 +45,7 @@ internal object PanelDetectionQualityEvaluator {
         require(width > 0 && height > 0 && argb.size >= width * height)
         val cover = PanelDetectionCoverageGuard.assess(width, height, regions)
         if (regions.size < 2) {
-            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 0f, 0, 0, 0f, 0f, 0f, 1f, false,
+            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 0f, 0, 0, 0f, 0f, 0, 0f, 0f, 1f, false,
                 listOf("fewer_than_two_regions"))
         }
 
@@ -249,6 +252,62 @@ internal object PanelDetectionQualityEvaluator {
         val strongInternalEdgeFraction = if (auditedEdgeLength == 0) 0f
             else strongEdgeLength.toFloat() / auditedEdgeLength
 
+        // Diagnostic-only topology audit: match coincident sides across regions,
+        // then test whether shared seam endpoints meet other seams (including T-junctions).
+        data class Seam(val ax: Double, val ay: Double, val bx: Double, val by: Double)
+        data class Side(val x1: Double, val y1: Double, val x2: Double, val y2: Double, val region: Int)
+        val sides = mutableListOf<Side>()
+        for ((regionIndex, region) in regions.withIndex()) {
+            val points = if (region.polygon.size >= 4) region.polygon else listOf(
+                PanelDetectionQuadrilateralEngine.Point(region.left, region.top),
+                PanelDetectionQuadrilateralEngine.Point(region.right, region.top),
+                PanelDetectionQuadrilateralEngine.Point(region.right, region.bottom),
+                PanelDetectionQuadrilateralEngine.Point(region.left, region.bottom)
+            )
+            for (k in points.indices) {
+                val p = points[k]; val q = points[(k + 1) % points.size]
+                val pageEdge = (p.x <= 2 && q.x <= 2) || (p.x >= width - 3 && q.x >= width - 3) ||
+                    (p.y <= 2 && q.y <= 2) || (p.y >= height - 3 && q.y >= height - 3)
+                if (!pageEdge && kotlin.math.hypot((q.x-p.x).toDouble(), (q.y-p.y).toDouble()) >= 12.0)
+                    sides += Side(p.x.toDouble(), p.y.toDouble(), q.x.toDouble(), q.y.toDouble(), regionIndex)
+            }
+        }
+        fun pointSegmentDistance(px: Double, py: Double, s: Side): Double {
+            val dx=s.x2-s.x1; val dy=s.y2-s.y1; val d=dx*dx+dy*dy
+            val t=if (d<=0.0) 0.0 else (((px-s.x1)*dx+(py-s.y1)*dy)/d).coerceIn(0.0,1.0)
+            return kotlin.math.hypot(px-(s.x1+t*dx), py-(s.y1+t*dy))
+        }
+        val seams = mutableListOf<Seam>()
+        var totalInternalSideLength = 0.0
+        for (s in sides) totalInternalSideLength += kotlin.math.hypot(s.x2-s.x1, s.y2-s.y1)
+        for (i in sides.indices) for (j in i+1 until sides.size) {
+            val a=sides[i]; val b=sides[j]; if (a.region==b.region) continue
+            val dx=a.x2-a.x1; val dy=a.y2-a.y1; val al=kotlin.math.hypot(dx,dy)
+            val bx=b.x2-b.x1; val by=b.y2-b.y1; val bl=kotlin.math.hypot(bx,by)
+            if (al<12.0 || bl<12.0 || abs(dx*by-dy*bx)/(al*bl)>0.14) continue
+            if (abs(dx*(b.y1-a.y1)-dy*(b.x1-a.x1))/al > 8.0) continue
+            val ux=dx/al; val uy=dy/al
+            val p0=(b.x1-a.x1)*ux+(b.y1-a.y1)*uy
+            val p1=(b.x2-a.x1)*ux+(b.y2-a.y1)*uy
+            val lo=max(0.0,min(p0,p1)); val hi=min(al,max(p0,p1))
+            if (hi-lo < max(12.0,min(al,bl)*0.22)) continue
+            seams += Seam(a.x1+ux*lo,a.y1+uy*lo,a.x1+ux*hi,a.y1+uy*hi)
+        }
+        var connectedSeamEndpoints=0
+        val seamEndpointCount=seams.size*2
+        for (i in seams.indices) {
+            val s=seams[i]
+            for ((px,py) in listOf(s.ax to s.ay,s.bx to s.by)) {
+                val connected=seams.indices.any { j ->
+                    if (j==i) false else { val o=seams[j]; pointSegmentDistance(px,py,Side(o.ax,o.ay,o.bx,o.by,-1))<=10.0 }
+                }
+                if (connected) connectedSeamEndpoints++
+            }
+        }
+        val topologyJunctionSupport=if (seamEndpointCount==0) 0f else connectedSeamEndpoints.toFloat()/seamEndpointCount
+        val topologySeamSupport=if (totalInternalSideLength<=0.0) 0f else
+            (seams.sumOf { kotlin.math.hypot(it.bx-it.ax,it.by-it.ay) }/totalInternalSideLength).toFloat().coerceIn(0f,1f)
+        val topologySeamCount=seams.size
         // Geometric coverage alone can mistake a missing panel for a harmless
         // white gutter. Measure dense image content that falls outside all crops.
         // Sparse, thin separator lines are ignored so real gutters do not count
@@ -366,6 +425,6 @@ internal object PanelDetectionQualityEvaluator {
         return Assessment(score, cover.coverage, cover.largestHole, borderSupport,
             boundaryContinuity, sharedBoundarySupport, gutterSupport,
             internalBoundaryContinuity, strongInternalEdgeFraction, internalEdgeCount, weakInternalEdgeCount,
-            geometry, overlap, readability, uncoveredContent, accepted, reasons)
+            topologySeamSupport, topologyJunctionSupport, topologySeamCount, geometry, overlap, readability, uncoveredContent, accepted, reasons)
     }
 }
