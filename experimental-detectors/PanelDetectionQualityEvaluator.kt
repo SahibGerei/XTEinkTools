@@ -117,11 +117,12 @@ internal object PanelDetectionQualityEvaluator {
         val edgeTolerance = 6
         for (i in regions.indices) {
             val a = regions[i]
+            data class Edge(val horizontal: Boolean, val start: Int, val fixed: Int, val length: Int)
             val edges = listOf(
-                Triple(true, a.left, a.top, a.right - a.left),
-                Triple(true, a.left, a.bottom, a.right - a.left),
-                Triple(false, a.top, a.left, a.bottom - a.top),
-                Triple(false, a.top, a.right, a.bottom - a.top)
+                Edge(true, a.left, a.top, a.right - a.left),
+                Edge(true, a.left, a.bottom, a.right - a.left),
+                Edge(false, a.top, a.left, a.bottom - a.top),
+                Edge(false, a.top, a.right, a.bottom - a.top)
             )
             for ((horizontal, start, fixed, length) in edges) {
                 if (length <= 0) continue
