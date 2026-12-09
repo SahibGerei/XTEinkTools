@@ -293,18 +293,37 @@ internal object PanelDetectionQualityEvaluator {
             if (hi-lo < max(12.0,min(al,bl)*0.22)) continue
             seams += Seam(a.x1+ux*lo,a.y1+uy*lo,a.x1+ux*hi,a.y1+uy*hi)
         }
-        var connectedSeamEndpoints=0
-        val seamEndpointCount=seams.size*2
-        for (i in seams.indices) {
-            val s=seams[i]
-            for ((px,py) in listOf(s.ax to s.ay,s.bx to s.by)) {
-                val connected=seams.indices.any { j ->
-                    if (j==i) false else { val o=seams[j]; pointSegmentDistance(px,py,Side(o.ax,o.ay,o.bx,o.by,-1))<=10.0 }
+        // Audit actual corner/T-junction contacts between boundaries belonging
+        // to different regions. Do not restrict the search to endpoints of
+        // collinear shared seams: a panel divider commonly terminates against
+        // the middle of another divider (a T-junction).
+        var connectedBoundaryEndpoints = 0
+        var eligibleBoundaryEndpoints = 0
+        for (i in sides.indices) {
+            val a = sides[i]
+            val ax = a.x2 - a.x1
+            val ay = a.y2 - a.y1
+            val aLength = kotlin.math.hypot(ax, ay)
+            for ((px, py) in listOf(a.x1 to a.y1, a.x2 to a.y2)) {
+                if (px <= 2.0 || px >= width - 3.0 || py <= 2.0 || py >= height - 3.0) continue
+                eligibleBoundaryEndpoints++
+                val connected = sides.indices.any { j ->
+                    if (i == j || sides[j].region == a.region) false
+                    else {
+                        val b = sides[j]
+                        val bx = b.x2 - b.x1
+                        val by = b.y2 - b.y1
+                        val bLength = kotlin.math.hypot(bx, by)
+                        val nonParallel = aLength > 0.0 && bLength > 0.0 &&
+                            abs(ax * by - ay * bx) / (aLength * bLength) >= 0.20
+                        nonParallel && pointSegmentDistance(px, py, b) <= 10.0
+                    }
                 }
-                if (connected) connectedSeamEndpoints++
+                if (connected) connectedBoundaryEndpoints++
             }
         }
-        val topologyJunctionSupport=if (seamEndpointCount==0) 0f else connectedSeamEndpoints.toFloat()/seamEndpointCount
+        val topologyJunctionSupport = if (eligibleBoundaryEndpoints == 0) 0f
+            else connectedBoundaryEndpoints.toFloat() / eligibleBoundaryEndpoints
         val topologySeamSupport=if (totalInternalSideLength<=0.0) 0f else
             (seams.sumOf { kotlin.math.hypot(it.bx-it.ax,it.by-it.ay) }/totalInternalSideLength).toFloat().coerceIn(0f,1f)
         val topologySeamCount=seams.size
