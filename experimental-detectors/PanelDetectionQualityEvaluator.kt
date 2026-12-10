@@ -47,8 +47,30 @@ internal object PanelDetectionQualityEvaluator {
         require(width > 0 && height > 0 && argb.size >= width * height)
         val cover = PanelDetectionCoverageGuard.assess(width, height, regions)
         if (regions.size < 2) {
-            return Assessment(0f, cover.coverage, cover.largestHole, 0f, 0f, 0f, 0f, 0f, 0f, 0, 0, 0f, 0f, 0, 0f, 0f, 1f, 1f, false,
-                listOf("fewer_than_two_regions"))
+            return Assessment(
+                score = 0f,
+                coverage = cover.coverage,
+                largestHole = cover.largestHole,
+                borderSupport = 0f,
+                boundaryContinuity = 0f,
+                sharedBoundarySupport = 0f,
+                gutterSupport = 0f,
+                internalBoundaryContinuity = 0f,
+                strongInternalEdgeFraction = 0f,
+                internalEdgeCount = 0,
+                weakInternalEdgeCount = 0,
+                topologySeamSupport = 0f,
+                topologyJunctionSupport = 0f,
+                topologySeamCount = 0,
+                selfIntersectingRegionCount = 0,
+                crossRegionBoundaryCrossingCount = 0,
+                geometry = 0f,
+                overlap = 0f,
+                readability = 1f,
+                uncoveredContent = 1f,
+                accepted = false,
+                reasons = listOf("fewer_than_two_regions")
+            )
         }
 
         fun gray(x: Int, y: Int): Int {
