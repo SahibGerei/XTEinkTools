@@ -28,6 +28,8 @@ internal object PanelDetectionQualityEvaluator {
         val topologySeamSupport: Float,
         val topologyJunctionSupport: Float,
         val topologySeamCount: Int,
+        val selfIntersectingRegionCount: Int,
+        val crossRegionBoundaryCrossingCount: Int,
         val geometry: Float,
         val overlap: Float,
         val readability: Float,
@@ -327,6 +329,68 @@ internal object PanelDetectionQualityEvaluator {
         val topologySeamSupport=if (totalInternalSideLength<=0.0) 0f else
             (seams.sumOf { kotlin.math.hypot(it.bx-it.ax,it.by-it.ay) }/totalInternalSideLength).toFloat().coerceIn(0f,1f)
         val topologySeamCount=seams.size
+
+        // Diagnostic-only contour integrity audit. Count self-crossings inside
+        // each proposed polygon and proper crossings between different regions.
+        // Endpoint touches and collinear shared gutters are intentionally not
+        // counted as crossings: those are valid panel junctions.
+        fun properSegmentCrossing(
+            ax: Double, ay: Double, bx: Double, by: Double,
+            cx: Double, cy: Double, dx: Double, dy: Double
+        ): Boolean {
+            fun orient(px: Double, py: Double, qx: Double, qy: Double, rx: Double, ry: Double) =
+                (qx - px) * (ry - py) - (qy - py) * (rx - px)
+            val o1 = orient(ax, ay, bx, by, cx, cy)
+            val o2 = orient(ax, ay, bx, by, dx, dy)
+            val o3 = orient(cx, cy, dx, dy, ax, ay)
+            val o4 = orient(cx, cy, dx, dy, bx, by)
+            val eps = 1e-6
+            return ((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps)) &&
+                ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps))
+        }
+        val regionContours = regions.map { region ->
+            if (region.polygon.size >= 3) region.polygon
+            else listOf(
+                PanelDetectionQuadrilateralEngine.Point(region.left, region.top),
+                PanelDetectionQuadrilateralEngine.Point(region.right, region.top),
+                PanelDetectionQuadrilateralEngine.Point(region.right, region.bottom),
+                PanelDetectionQuadrilateralEngine.Point(region.left, region.bottom)
+            )
+        }
+        var selfIntersectingRegionCount = 0
+        for (points in regionContours) {
+            var selfCrossings = 0
+            for (i in points.indices) {
+                val a = points[i]
+                val b = points[(i + 1) % points.size]
+                for (j in i + 1 until points.size) {
+                    // Adjacent edges share a legitimate vertex; skip them.
+                    if (j == i || j == (i + 1) % points.size || (j + 1) % points.size == i) continue
+                    val c = points[j]
+                    val d = points[(j + 1) % points.size]
+                    if (properSegmentCrossing(a.x.toDouble(), a.y.toDouble(), b.x.toDouble(), b.y.toDouble(),
+                            c.x.toDouble(), c.y.toDouble(), d.x.toDouble(), d.y.toDouble())) selfCrossings++
+                }
+            }
+            if (selfCrossings > 0) selfIntersectingRegionCount++
+        }
+        var crossRegionBoundaryCrossingCount = 0
+        for (i in regionContours.indices) for (j in i + 1 until regionContours.size) {
+            val aPoints = regionContours[i]
+            val bPoints = regionContours[j]
+            for (ai in aPoints.indices) {
+                val a0 = aPoints[ai]
+                val a1 = aPoints[(ai + 1) % aPoints.size]
+                for (bi in bPoints.indices) {
+                    val b0 = bPoints[bi]
+                    val b1 = bPoints[(bi + 1) % bPoints.size]
+                    if (properSegmentCrossing(a0.x.toDouble(), a0.y.toDouble(), a1.x.toDouble(), a1.y.toDouble(),
+                            b0.x.toDouble(), b0.y.toDouble(), b1.x.toDouble(), b1.y.toDouble())) {
+                        crossRegionBoundaryCrossingCount++
+                    }
+                }
+            }
+        }
         // Geometric coverage alone can mistake a missing panel for a harmless
         // white gutter. Measure dense image content that falls outside all crops.
         // Sparse, thin separator lines are ignored so real gutters do not count
@@ -444,6 +508,6 @@ internal object PanelDetectionQualityEvaluator {
         return Assessment(score, cover.coverage, cover.largestHole, borderSupport,
             boundaryContinuity, sharedBoundarySupport, gutterSupport,
             internalBoundaryContinuity, strongInternalEdgeFraction, internalEdgeCount, weakInternalEdgeCount,
-            topologySeamSupport, topologyJunctionSupport, topologySeamCount, geometry, overlap, readability, uncoveredContent, accepted, reasons)
+            topologySeamSupport, topologyJunctionSupport, topologySeamCount, selfIntersectingRegionCount, crossRegionBoundaryCrossingCount, geometry, overlap, readability, uncoveredContent, accepted, reasons)
     }
 }
