@@ -30,14 +30,20 @@ jobs:
         run: bun run lint
       - name: Reading-order regression tests
         run: bun run test:reading-order
-      - name: Build Windows installers
+      - name: Build single-file portable EXE
         run: bun run desktop:dist
-      - name: Upload EXE and MSI
+      - name: Verify portable EXE exists
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem release -Filter "XteinkTools-*-x64.exe" | Select-Object -First 1
+          if (-not $exe) {
+            throw "Portable XteinkTools EXE was not produced."
+          }
+          Write-Host "Created $($exe.FullName) ($([math]::Round($exe.Length / 1MB, 1)) MB)"
+      - name: Upload single-file EXE
         uses: actions/upload-artifact@v4
         with:
-          name: xteink-tools-windows
-          path: |
-            release/*.exe
-            release/*.msi
+          name: xteink-tools-windows-portable
+          path: release/XteinkTools-*-x64.exe
           if-no-files-found: error
           retention-days: 90
