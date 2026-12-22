@@ -1,30 +1,43 @@
 # Building and publishing releases
 
-## CI build artifacts
+## CI artifacts
 
-Every successful run of the **Android APK** workflow builds:
+Every successful **Android APK** workflow run produces:
 
-- a debug APK for development/testing;
-- an unsigned release-variant APK produced by Gradle's `assembleRelease`.
+- a debug APK for development and testing;
+- a signed release APK when all four signing secrets are configured;
+- an unsigned release APK for build verification only;
+- a restored source snapshot for maintenance.
 
-The unsigned file is named `Xteink-CBZ-CBR-converter-0.1.0-alpha-unsigned.apk`. It verifies that the release variant compiles, but it is not suitable for end-user installation until signed.
+The signed APK is named `Xteink-CBZ-CBR-converter-0.2.0.apk`. The unsigned APK is named `Xteink-CBZ-CBR-converter-0.2.0-unsigned.apk` and is not installable as a normal update.
 
-## Signing a distributable APK
+## Signing
 
-A distributable Android APK should be signed with a project-owned release keystore. Keep the keystore and passwords outside the repository. For GitHub Actions, store the keystore (Base64 encoded) and its passwords/alias as GitHub Actions secrets, then add a dedicated signing step using Android build tools or Gradle signing configuration.
+The workflow uses the project's persistent release keystore through these GitHub Actions secrets:
 
-Never commit a keystore, signing password, private key or decoded keystore to Git.
+- `ANDROID_KEYSTORE_BASE64`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+Never commit the keystore, passwords, private key or decoded keystore to Git. Keep a secure offline backup of the keystore; losing it prevents signing updates with the same application identity.
+
+## Stable 0.2.0 release procedure
+
+1. Confirm all CI unit tests and APK build/signing steps pass on the release branch.
+2. Install the signed APK on supported Android test devices and verify upgrade installation from the previous signed build.
+3. Test CBZ and CBR conversion, XTC and XTCH output, batch processing, preview/zoom, panel detection and ONNX text zooms.
+4. Verify generated files on the target Xteink reader models and firmware.
+5. Update `CHANGELOG.md` and release notes.
+6. Create and push the `v0.2.0` tag from the approved release commit.
+7. Confirm the GitHub Release contains the signed APK and checksum.
+
+The workflow publishes a non-prerelease GitHub Release only for pushed version tags matching `v*`. Ordinary branch builds do not publish a release.
 
 ## Versioning
 
-Before publishing a public release:
+The stable 0.2.0 build uses `versionName = "0.2.0"` and `versionCode = 4`, so it can upgrade an installed 0.2.0-alpha build with versionCode 3. Never reuse or decrease Android versionCode for a distributed update.
 
-1. Update `versionCode` and `versionName` in the Android app Gradle configuration.
-2. Update `CHANGELOG.md`.
-3. Build and test the signed APK on the target reader(s).
-4. Create a version tag (for example, `v0.1.0-alpha`) and publish release notes.
-5. Attach the signed APK and provide its SHA-256 checksum.
+## Manual verification remains mandatory
 
-## Current limitation
-
-The repository does not currently contain a release keystore or signing secrets. CI therefore creates an **unsigned** release APK artifact and does not publish an installable signed APK automatically.
+CI verifies source transformations, unit tests, compilation and APK signing. It does not prove panel-detection quality across the comic corpus, ONNX inference performance on real devices, or compatibility with every Xteink firmware. Do not publish until those checks are completed.
