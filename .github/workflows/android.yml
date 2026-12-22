@@ -2,6 +2,8 @@ name: Android APK
 on:
   push:
     branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci, release/android-next ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
