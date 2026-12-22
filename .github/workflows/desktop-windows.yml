@@ -9,6 +9,7 @@ on:
       - "electron/**"
       - "build/**"
       - "package.json"
+      - "bun.lock"
       - "vite.config.ts"
       - "index.html"
       - ".github/workflows/desktop-windows.yml"
@@ -33,14 +34,23 @@ jobs:
         run: bun run test:reading-order
       - name: Build single-file portable EXE
         run: bun run desktop:dist
-      - name: Verify portable EXE exists
+      - name: Verify portable EXE and bundled 7-Zip runtime
         shell: pwsh
         run: |
           $exe = Get-ChildItem release -Filter "XteinkTools-*-x64.exe" | Select-Object -First 1
           if (-not $exe) {
             throw "Portable XteinkTools EXE was not produced."
           }
+          $sevenZip = "release/win-unpacked/resources/7zip/7z.exe"
+          $sevenZipDll = "release/win-unpacked/resources/7zip/7z.dll"
+          if (-not (Test-Path $sevenZip)) {
+            throw "Bundled 7z.exe is missing from resources/7zip."
+          }
+          if (-not (Test-Path $sevenZipDll)) {
+            throw "Bundled 7z.dll is missing from resources/7zip."
+          }
           Write-Host "Created $($exe.FullName) ($([math]::Round($exe.Length / 1MB, 1)) MB)"
+          Write-Host "Verified bundled 7-Zip runtime: $sevenZip and $sevenZipDll"
       - name: Upload single-file EXE
         uses: actions/upload-artifact@v4
         with:
