@@ -9,6 +9,12 @@ main=root/"app/src/main/java/com/xteink/tools/OnnxBubbleDetector.kt"
 unit=root/"app/src/test/java/com/xteink/tools/OnnxBubbleDetectorGeometryTest.kt"
 if not src.is_file() or not test.is_file(): raise SystemExit("Missing Android ONNX detector sources")
 main.parent.mkdir(parents=True,exist_ok=True); unit.parent.mkdir(parents=True,exist_ok=True)
+visual_order=root/"android-onnx/VisualReadingOrder.kt"
+visual_order_test=root/"android-onnx/VisualReadingOrderTest.kt"
+if not visual_order.is_file() or not visual_order_test.is_file():
+    raise SystemExit("Missing visual reading-order source or tests")
+(main.parent/"VisualReadingOrder.kt").write_text(visual_order.read_text(encoding="utf-8"),encoding="utf-8")
+(unit.parent/"VisualReadingOrderTest.kt").write_text(visual_order_test.read_text(encoding="utf-8"),encoding="utf-8")
 main.write_text(src.read_text(encoding="utf-8"),encoding="utf-8")
 unit.write_text(test.read_text(encoding="utf-8"),encoding="utf-8")
 
@@ -68,23 +74,76 @@ if pos<0: raise SystemExit("panelGallery method not found")
 lineStart=s.rfind("\n",0,pos)+1
 helper='''    private var onnxBubbleDetector: OnnxBubbleDetector? = null
 
-    private fun detectTextZooms(ctx: Context, panel: Bitmap): List<Bitmap> = runCatching {
+    private fun detectTextZooms(ctx: Context, panel: Bitmap, rtl: Boolean): List<Bitmap> = runCatching {
         val detector = synchronized(this) {
             onnxBubbleDetector ?: OnnxBubbleDetector(ctx.applicationContext).also { onnxBubbleDetector = it }
         }
-        val analysis = detector.detect(panel, 480, 800, includeFreeText = true)
-        val crops = analysis.bubbles.filter { it.needsZoom }.take(6).mapNotNull { item ->
-            val r = item.textRect
-            if (r.width < 2 || r.height < 2) null else Bitmap.createBitmap(panel, r.left, r.top, r.width, r.height)
-        }.toMutableList()
-        analysis.freeText.take(2).forEach { item ->
-            val r = item.rect
-            if (r.width >= 2 && r.height >= 2) crops.add(Bitmap.createBitmap(panel, r.left, r.top, r.width, r.height))
+        val analysis = detector.detect(panel, OUT_W, OUT_H, includeFreeText = true)
+        data class ZoomTarget(val rect: OnnxBubbleDetector.Rect, val scale: Float)
+
+        val bubbleTargets = analysis.bubbles
+            .filter { it.needsZoom }
+            .map { ZoomTarget(it.rect, (18f / it.renderedGlyphHeightPx.coerceAtLeast(1f)).coerceIn(1.5f, 3.2f)) }
+
+        val freeTargets = analysis.freeText
+            .filter { text ->
+                val area = max(1L, text.rect.area).toFloat()
+                analysis.bubbles.none { bubble ->
+                    val overlapW = max(0, min(bubble.rect.right, text.rect.right) - max(bubble.rect.left, text.rect.left))
+                    val overlapH = max(0, min(bubble.rect.bottom, text.rect.bottom) - max(bubble.rect.top, text.rect.top))
+                    overlapW * overlapH / area > 0.45f
+                }
+            }
+            .map { ZoomTarget(it.rect, 2f) }
+
+        val orderedTargets = VisualReadingOrder.sort(
+            bubbleTargets + freeTargets,
+            { target ->
+                ReadingOrderRect(
+                    target.rect.left, target.rect.top,
+                    target.rect.right, target.rect.bottom
+                )
+            },
+            rtl
+        )
+        orderedTargets.mapNotNull { target ->
+            createPanelContextZoom(panel, target.rect, target.scale)
         }
-        crops
     }.getOrDefault(emptyList())
 
+    private fun createPanelContextZoom(panel: Bitmap, sourceRect: OnnxBubbleDetector.Rect, requestedScale: Float): Bitmap? {
+        val left = sourceRect.left.coerceIn(0, panel.width - 1)
+        val top = sourceRect.top.coerceIn(0, panel.height - 1)
+        val right = sourceRect.right.coerceIn(left + 1, panel.width)
+        val bottom = sourceRect.bottom.coerceIn(top + 1, panel.height)
+        val cropRect = Rect(left, top, right, bottom)
+        val cropWidth = cropRect.width()
+        val cropHeight = cropRect.height()
+        if (cropWidth < 2 || cropHeight < 2) return null
+
+        val view = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(view)
+        canvas.drawColor(Color.WHITE)
+
+        val contextPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 88 }
+        canvas.drawBitmap(panel, null, Rect(0, 0, panel.width, panel.height), contextPaint)
+
+        val maxScale = min(panel.width.toFloat() / cropWidth, panel.height.toFloat() / cropHeight)
+        val scale = requestedScale.coerceAtMost(maxScale).coerceAtLeast(1f)
+        val dstWidth = (cropWidth * scale).toInt().coerceIn(1, panel.width)
+        val dstHeight = (cropHeight * scale).toInt().coerceIn(1, panel.height)
+        val centerX = (left + right) / 2f
+        val centerY = (top + bottom) / 2f
+        val dstLeft = (centerX - dstWidth / 2f).coerceIn(0f, (panel.width - dstWidth).toFloat()).toInt()
+        val dstTop = (centerY - dstHeight / 2f).coerceIn(0f, (panel.height - dstHeight).toFloat()).toInt()
+        val dstRect = Rect(dstLeft, dstTop, dstLeft + dstWidth, dstTop + dstHeight)
+        val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(panel, cropRect, dstRect, bubblePaint)
+        return view
+    }
+
 '''
+
 s=s[:lineStart]+helper+s[lineStart:]
 start=lineStart+len(helper)
 end=s.find('    private fun renderPreview',start)
@@ -95,15 +154,15 @@ if thumbs not in block: raise SystemExit("panelGallery thumbnail list not found"
 block=block.replace(thumbs,thumbs+'\n        val textZooms = mutableListOf<Bitmap>()',1)
 cache='return ComicGallery(thumbs, if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null)'
 if cache in block:
-    block=block.replace(cache,'val cachedPage = if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null\n            val cachedZooms = cachedPage?.let { detectTextZooms(ctx, it) }.orEmpty()\n            return ComicGallery(thumbs, cachedPage, cachedZooms)',1)
+    block=block.replace(cache,'val cachedPage = if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null\n            val cachedZooms = cachedPage?.let { detectTextZooms(ctx, it, readingOrder.startsWith("Манга")) }.orEmpty()\n            return ComicGallery(thumbs, cachedPage, cachedZooms)',1)
 pattern=r'(?m)^(\s*)if \(index == selectedIndex\) selected = rendered else rendered.recycle\(\)$'
 def replace_selected(m):
     indent=m.group(1)
-    return indent+'if (index == selectedIndex) {\n'+indent+'    selected = rendered\n'+indent+'    textZooms.addAll(detectTextZooms(ctx, panel))\n'+indent+'} else rendered.recycle()'
+    return indent+'if (index == selectedIndex) {\n'+indent+'    selected = rendered\n'+indent+'    textZooms.addAll(detectTextZooms(ctx, panel, readingOrder.startsWith("Манга")))\n'+indent+'} else rendered.recycle()'
 block,n=re.subn(pattern,replace_selected,block)
 if n<1: raise SystemExit("Could not locate selected-panel rendering branches")
 block=block.replace('return ComicGallery(thumbnails, selected)','return ComicGallery(thumbnails, selected, textZooms)')
-if 'textZooms.addAll(detectTextZooms(ctx, panel))' not in block: raise SystemExit("ONNX inference was not inserted into panel gallery")
+if 'textZooms.addAll(detectTextZooms(ctx, panel, readingOrder.startsWith("Манга")))' not in block: raise SystemExit("ONNX inference was not inserted into panel gallery")
 s=s[:start]+block+s[end:]
 activity.write_text(s,encoding="utf-8")
 print("Installed ONNX detector and integrated selected-panel text zooms into preview.")
