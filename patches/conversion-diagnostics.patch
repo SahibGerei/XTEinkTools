@@ -1,7 +1,0 @@
-diff --git a/app/src/main/java/com/xteink/tools/MainActivity.kt b/app/src/main/java/com/xteink/tools/MainActivity.kt
---- a/app/src/main/java/com/xteink/tools/MainActivity.kt
-+++ b/app/src/main/java/com/xteink/tools/MainActivity.kt
-@@ -435,1 +435,2 @@
--        val pageHeader=ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
-+        // 4-byte magic + 2x u16 dimensions + 2 flags + u32 data length + 8-byte MD5 = 22 bytes.
-+        val pageHeader=ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN)
