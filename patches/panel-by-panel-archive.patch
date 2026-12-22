@@ -73,7 +73,7 @@
              else -> null
          } ?: return null
          val page = when {
-@@ -676,10 +681,50 @@
+@@ -676,10 +681,57 @@
          writeBook(out, listOf(result[0]!!), mode, dither, "Fit / white margins")
      }
  
