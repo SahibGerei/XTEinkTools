@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci ]
+    branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci, ai-studio-import ]
   workflow_dispatch:
 
 permissions:
@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       APP_VERSION: 0.2.0-alpha
@@ -20,7 +21,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
@@ -173,11 +174,27 @@ jobs:
             settings.gradle.kts
             gradle.properties
 
+      - name: Materialize native Android project for AI Studio
+        if: github.ref_name == 'ai-studio-import'
+        run: |
+          set -euo pipefail
+          gradle wrapper --gradle-version 8.13
+          rm -rf project-source.tar.gz patches scripts model-parts
+          cat > .gitattributes <<'EOF'
+          *.onnx binary
+          model-parts/* binary
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: materialize native Android project [skip ci]"
+          git push origin HEAD:ai-studio-import
+
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Build release variant APK
-        run: gradle --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Sign release APK with project keystore
         env:
