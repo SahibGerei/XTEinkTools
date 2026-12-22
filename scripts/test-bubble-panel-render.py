@@ -260,7 +260,8 @@ summary={"manga_pages":len(manga["pages"]),"comic_pages":len(comic["pages"]),
          "manga_panels_with_multiple_zoom_bubbles":multi,
          "manga_zoom_pages":sum(manga_counts),"comic_zoom_pages":sum(comic_counts),
          "manga_reading_order":"top-to-bottom, right-to-left","comic_reading_order":"top-to-bottom, left-to-right",
-         "renderer":"full panel retained + faded background + enlarged bubble overlay",\n         "staggered_row_order_test":"PASS (RTL right-first, LTR left-first)"}
+         "renderer":"full panel retained + faded background + enlarged bubble overlay",
+         "staggered_row_order_test":"PASS (RTL right-first, LTR left-first)"}
 (OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2))
 print(json.dumps(summary,ensure_ascii=False,indent=2))
 if not multi:
