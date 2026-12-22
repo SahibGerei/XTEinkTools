@@ -81,6 +81,76 @@
 -        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: error("Не удалось открыть изображение")
 -        val panels = detectPanels(bmp)
 -        writeBook(out, panels, mode, dither, "Fit / white margins")
++     private fun makePanelBubbleZoom(
++         panel: Bitmap,
++         bubble: OnnxBubbleDetector.Bubble
++     ): Bitmap {
++         val bounds = bubble.rect
++         val marginX = (bounds.width * 0.08f).toInt()
++         val marginY = (bounds.height * 0.08f).toInt()
++         val srcLeft = (bounds.left - marginX).coerceAtLeast(0)
++         val srcTop = (bounds.top - marginY).coerceAtLeast(0)
++         val srcRight = (bounds.right + marginX).coerceAtMost(panel.width)
++         val srcBottom = (bounds.bottom + marginY).coerceAtMost(panel.height)
++         require(srcRight - srcLeft >= 2 && srcBottom - srcTop >= 2) {
++             "Invalid bubble bounds"
++         }
++
++         // Aim for a readable glyph size while keeping the bubble anchored at its original center.
++         val scale = (18f / bubble.renderedGlyphHeightPx.coerceAtLeast(1f))
++             .coerceIn(1.25f, 2.4f)
++         val centerX = (bounds.left + bounds.right) / 2f
++         val centerY = (bounds.top + bounds.bottom) / 2f
++         val targetWidth = (srcRight - srcLeft) * scale
++         val targetHeight = (srcBottom - srcTop) * scale
++         val maxScale = minOf(
++             panel.width.toFloat() / targetWidth,
++             panel.height.toFloat() / targetHeight,
++             1f
++         )
++         val actualScale = scale * maxScale
++         val destWidth = (srcRight - srcLeft) * actualScale
++         val destHeight = (srcBottom - srcTop) * actualScale
++         val left = (centerX - destWidth / 2f).coerceIn(0f, panel.width - destWidth)
++         val top = (centerY - destHeight / 2f).coerceIn(0f, panel.height - destHeight)
++         val destination = android.graphics.RectF(
++             left, top, left + destWidth, top + destHeight
++         )
++
++         val result = panel.copy(Bitmap.Config.ARGB_8888, true)
++         val canvas = android.graphics.Canvas(result)
++         // Fade the complete panel, not just the area around the detected bubble.
++         val fadePaint = android.graphics.Paint().apply {
++             color = android.graphics.Color.WHITE
++             alpha = 158
++         }
++         canvas.drawRect(0f, 0f, panel.width.toFloat(), panel.height.toFloat(), fadePaint)
++
++         // Composite the enlarged bubble over the faded panel. Rounded clipping avoids a hard crop rectangle.
++         val clip = android.graphics.Path().apply {
++             val radius = minOf(destination.width(), destination.height()) * 0.16f
++             addRoundRect(
++                 destination,
++                 radius,
++                 radius,
++                 android.graphics.Path.Direction.CW
++             )
++         }
++         val bubblePaint = android.graphics.Paint(
++             android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
++         )
++         canvas.save()
++         canvas.clipPath(clip)
++         canvas.drawBitmap(
++             panel,
++             android.graphics.Rect(srcLeft, srcTop, srcRight, srcBottom),
++             destination,
++             bubblePaint
++         )
++         canvas.restore()
++         return result
++     }
++
 +    fun panel(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, readingOrder: String) {
 +        val name = displayName(ctx, uri).lowercase()
 +        val images = mutableListOf<Bitmap>()
@@ -132,19 +202,10 @@
 +                        .sortedWith(compareBy<OnnxBubbleDetector.Bubble> { it.rect.top }
 +                            .thenBy { if (rtl) -it.rect.left else it.rect.left })
 +                    orderedBubbles.take(8).forEach { bubble ->
-+                        // Repeat the panel area around the whole bubble, preserving nearby artwork.
-+                        val rect = bubble.rect
-+                        val marginX = (rect.width * 0.18f).toInt()
-+                        val marginY = (rect.height * 0.22f).toInt()
-+                        val left = (rect.left - marginX).coerceAtLeast(0)
-+                        val top = (rect.top - marginY).coerceAtLeast(0)
-+                        val right = (rect.right + marginX).coerceAtMost(panel.width)
-+                        val bottom = (rect.bottom + marginY).coerceAtMost(panel.height)
-+                        if (right - left >= 2 && bottom - top >= 2) {
-+                            Bitmap.createBitmap(panel, left, top, right - left, bottom - top).also {
-+                                zoomFrames.add(it)
-+                                outputFrames.add(it)
-+                            }
++                        // Keep the entire panel as the page; enlarge this bubble in-place.
++                        makePanelBubbleZoom(panel, bubble).also {
++                            zoomFrames.add(it)
++                            outputFrames.add(it)
 +                        }
 +                    }
 +                }
