@@ -125,8 +125,8 @@ export async function extractArchiveImages(file: File): Promise<HTMLCanvasElemen
 
     try {
       // The WebAssembly decoder runs locally in the browser; archive data is never uploaded.
-      const { unrar } = await import('unrarit');
-      const { entries } = await unrar(bytes);
+      const { unrarRaw } = await import('unrarit');
+      const { entries } = await unrarRaw(bytes);
       const imageEntries = entries
         .filter((entry) =>
           !entry.isDirectory &&
