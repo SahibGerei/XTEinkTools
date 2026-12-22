@@ -15,7 +15,7 @@ function height(rect: ReadingRect): number {
   return Math.max(1, rect.bottom - rect.top);
 }
 
-function verticalOverlapRatio(a: ReadingRect, b: ReadingRect): number {
+function verticalOverlapRatio(\n  a: Pick<ReadingRect, 'top' | 'bottom'>,\n  b: Pick<ReadingRect, 'top' | 'bottom'>\n): number {
   const overlap = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
   return overlap / Math.min(height(a), height(b));
 }
