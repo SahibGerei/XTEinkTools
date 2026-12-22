@@ -39,6 +39,7 @@ jobs:
         run: |
           test -f app/src/main/assets/models/detector-v4-s_int8.onnx
           test "$(stat -c%s app/src/main/assets/models/detector-v4-s_int8.onnx)" -eq 11120765
+          echo "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79  app/src/main/assets/models/detector-v4-s_int8.onnx" | sha256sum --check
           test ! -f project-source.tar.gz
 
       - name: Run unit tests
