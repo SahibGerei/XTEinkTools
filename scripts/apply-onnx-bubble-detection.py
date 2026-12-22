@@ -17,7 +17,7 @@ dep='implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")'
 if dep not in text:
     marker='    debugImplementation("androidx.compose.ui:ui-tooling")'
     if marker not in text: raise SystemExit("Gradle dependency insertion point not found")
-    text=text.replace(marker,"    "+dep+"\\n"+marker)
+    text=text.replace(marker,"    "+dep+"\n"+marker)
     gradle.write_text(text,encoding="utf-8")
 asset=root/"app/src/main/assets/models/detector-v4-s_int8.onnx"
 if not asset.is_file() or asset.stat().st_size<10_000_000:
