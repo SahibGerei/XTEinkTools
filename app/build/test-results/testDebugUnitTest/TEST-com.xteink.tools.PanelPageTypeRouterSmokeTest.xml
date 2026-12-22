@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.xteink.tools.PanelPageTypeRouterSmokeTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-22T08:42:04.702Z" hostname="runnervmee2he" time="0.214">
-  <properties/>
-  <testcase name="routerProducesOnlyInBoundsRegions" classname="com.xteink.tools.PanelPageTypeRouterSmokeTest" time="0.214"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
