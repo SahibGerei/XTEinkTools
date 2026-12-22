@@ -130,8 +130,8 @@ export function SettingsView(props: SettingsViewProps) {
           <PreviewPanel
             kind={kind}
             language={language}
-            outW={props.outW}
-            outH={props.outH}
+            outW={props.orientation === 'Landscape' ? props.outH : props.outW}
+            outH={props.orientation === 'Landscape' ? props.outW : props.outH}
             hasFiles={files.length > 0}
             loading={props.previewLoading}
             previewUrl={props.previewUrl}
