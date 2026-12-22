@@ -70,17 +70,16 @@
       "artifactName": "XteinkTools-${version}-${arch}.${ext}"
     },
     "executableName": "XteinkTools",
-    "icon": "build/icon.ico"
-  },
-  "asarUnpack": [],
-  "extraResources": [
-    {
-      "from": "node_modules/7zip-bin-full/win/x64",
-      "to": "7zip",
-      "filter": [
-        "7z.exe",
-        "7z.dll"
-      ]
-    }
-  ]
+    "icon": "build/icon.ico",
+    "extraResources": [
+      {
+        "from": "node_modules/7zip-bin-full/win/x64",
+        "to": "7zip",
+        "filter": [
+          "7z.exe",
+          "7z.dll"
+        ]
+      }
+    ]
+  }
 }
