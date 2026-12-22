@@ -195,7 +195,7 @@ def run_archive(archive, rtl, label):
         page_report={"page":name,"source_size":page.size,"panels":[]}
         for panel_idx,panel in enumerate(panels):
             found=detect(panel)
-            zooms=ordered([b for b in found if b["needs_zoom"],],rtl)[:8]
+            zooms=ordered([b for b in found if b["needs_zoom"]],rtl)[:8]
             row={"panel":panel_idx+1,"size":panel.size,"detected_bubbles":len(found),
                  "zoom_bubbles":len(zooms),"bubble_centers":[[round((b["box"][0]+b["box"][2])/2),round((b["box"][1]+b["box"][3])/2)] for b in zooms]}
             page_report["panels"].append(row)
