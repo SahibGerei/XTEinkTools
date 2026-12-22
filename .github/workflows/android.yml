@@ -149,15 +149,16 @@ jobs:
         run: |
           python3 - <<'PY'
           import os
+          import re
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
           version = os.environ["APP_VERSION"]
           version_code = os.environ["APP_VERSION_CODE"]
-          source = source.replace("versionCode = 1", f"versionCode = {version_code}")
-          source = source.replace('versionName = "0.1.0-alpha"', f'versionName = "{version}"')
-          if f'versionName = "{version}"' not in source:
-              raise SystemExit("Failed to set app version")
+          source, code_count = re.subn(r"versionCode\\s*=\\s*\\d+", f"versionCode = {version_code}", source, count=1)
+          source, name_count = re.subn(r'versionName\\s*=\\s*"[^"]+"', f'versionName = "{version}"', source, count=1)
+          if code_count != 1 or name_count != 1:
+              raise SystemExit("Could not update exactly one versionCode and versionName")
           path.write_text(source)
           PY
 
