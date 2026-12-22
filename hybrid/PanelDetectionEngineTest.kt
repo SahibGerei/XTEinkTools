@@ -114,9 +114,9 @@ class PanelDetectionEngineTest {
         // A left panel may end anywhere in the 8px vertical gutter; a right
         // panel may start anywhere in it. The same applies to the horizontal gutter.
         assertTrue("Vertical gutter crossed: $panels",
-            panels.all { it.right <= 124 } && panels.all { it.left >= 116 || it.right <= 124 })
+            panels.all { it.right <= 124 || it.left >= 116 })
         assertTrue("Horizontal gutter crossed: $panels",
-            panels.all { it.bottom <= 164 } && panels.all { it.top >= 156 || it.bottom <= 164 })
+            panels.all { it.bottom <= 164 || it.top >= 156 })
         assertTrue("Unexpected panel dimensions: $panels",
             panels.all { it.width >= 100 && it.height >= 140 })
     }
