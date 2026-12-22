@@ -178,7 +178,29 @@ def zoom_page(panel, bubble):
     return base.convert("RGB")
 
 def ordered(bubbles, rtl):
-    return sorted(bubbles,key=lambda b:(b["box"][1], -b["box"][0] if rtl else b["box"][0]))
+    pending=list(bubbles); result=[]
+    while pending:
+        anchor=min(pending,key=lambda b:(b["box"][1]+b["box"][3])/2)
+        anchor_y=(anchor["box"][1]+anchor["box"][3])/2
+        row=[]
+        for bubble in pending:
+            box=bubble["box"]; center_y=(box[1]+box[3])/2
+            tolerance=min(anchor["box"][3]-anchor["box"][1],box[3]-box[1])*.65
+            if abs(center_y-anchor_y)<=tolerance: row.append(bubble)
+        row.sort(key=lambda b:(-b["box"][2] if rtl else b["box"][0]))
+        result.extend(row)
+        row_ids={id(x) for x in row}
+        pending=[x for x in pending if id(x) not in row_ids]
+    return result
+
+def verify_reading_order():
+    # Two bubbles in one row, with a deliberate 10px vertical offset.
+    boxes=[{"box":(30,20,110,80)},{"box":(220,30,300,90)}]
+    assert ordered(boxes,True)[0] is boxes[1], "RTL must read right bubble first in a staggered row"
+    assert ordered(boxes,False)[0] is boxes[0], "LTR must read left bubble first in a staggered row"
+    return True
+
+assert verify_reading_order()
 
 def run_archive(archive, rtl, label):
     pages=[]
@@ -231,7 +253,7 @@ summary={"manga_pages":len(manga["pages"]),"comic_pages":len(comic["pages"]),
          "manga_panels_with_multiple_zoom_bubbles":multi,
          "manga_zoom_pages":sum(manga_counts),"comic_zoom_pages":sum(comic_counts),
          "manga_reading_order":"top-to-bottom, right-to-left","comic_reading_order":"top-to-bottom, left-to-right",
-         "renderer":"full panel retained + faded background + enlarged bubble overlay"}
+         "renderer":"full panel retained + faded background + enlarged bubble overlay",\n         "staggered_row_order_test":"PASS (RTL right-first, LTR left-first)"}
 (OUT/"summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2))
 print(json.dumps(summary,ensure_ascii=False,indent=2))
 if not multi:
