@@ -128,6 +128,26 @@ jobs:
       - name: Install Android ONNX bubble detector
         run: python3 scripts/apply-onnx-bubble-detection.py
 
+      - name: Checkout real comic and manga test corpus
+        uses: actions/checkout@v5
+        with:
+          repository: SahibGerei/XTEinkTools-test-data
+          ref: main
+          path: test-data-corpus
+
+      - name: Test ONNX bubble detection and full-panel zoom on real CBZ pages
+        run: |
+          python3 -m pip install --disable-pip-version-check numpy pillow onnxruntime
+          python3 scripts/test-bubble-panel-render.py
+
+      - name: Upload real-page bubble zoom previews
+        if: always() && hashFiles('bubble-visual-test/summary.json') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: bubble-full-panel-visual-tests
+          path: bubble-visual-test/
+          if-no-files-found: warn
+
       - name: Test hybrid panel detection engine
         run: gradle --no-daemon :app:testDebugUnitTest
 
