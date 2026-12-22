@@ -148,10 +148,10 @@ jobs:
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
-          source = source.replace("versionCode = 1", "versionCode = 3")
-          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.0-alpha"')
-          if 'versionName = "0.2.0-alpha"' not in source:
-              raise SystemExit("Failed to set app version to 0.2.0-alpha")
+          source = source.replace("versionCode = 1", "versionCode = 4")
+          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.1-alpha"')
+          if 'versionName = "0.2.1-alpha"' not in source:
+              raise SystemExit("Failed to set app version to 0.2.1-alpha")
           path.write_text(source)
           PY
 
@@ -207,14 +207,14 @@ jobs:
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
           cp app/build/outputs/apk/release/app-release.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha-unsigned.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Xteink-CBZ-CBR-converter-0.2.0-alpha-apks
+          name: Xteink-CBZ-CBR-converter-0.2.1-alpha-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
@@ -228,36 +228,35 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.2.0-alpha
-          name: Xteink CBZ & CBR converter v0.2.0-alpha
+          tag_name: v0.2.1-alpha
+          name: Xteink CBZ & CBR converter v0.2.1-alpha
           prerelease: true
           generate_release_notes: true
           body: |
-            ## Xteink CBZ & CBR converter 0.2.0-alpha
+            ## Xteink CBZ & CBR converter 0.2.1-alpha
 
-            This prerelease combines the experimental page-type router with offline ONNX bubble detection and panel-context text enlargement for Panel-by-Panel reading.
+            This cross-platform update brings the three comic workflows into focus across Android, Windows desktop and Web.
 
-            **What's included**
-            - Page-type classification and selection between experimental panel detectors.
-            - Topology-contact, ThreeBand, RowLocal, HybridTopology and LocalZone detection routes.
-            - Conservative quality and coverage checks intended to reject fragmented or incomplete layouts.
-            - Verified offline ONNX model assets and detection of speech bubbles, inner text regions and standalone SFX/narration.
-            - Bubble/text association and estimated glyph readability for Xteink screen profiles.
-            - Full-panel context zooms: the panel remains visible but dimmed while one selected bubble or SFX region is enlarged in place.
-            - Bubble and SFX targets share one visual-row sorter: top-to-bottom, LTR for comics and RTL for manga.
-            - Generated text-zoom views are included in the actual Panel-by-Panel output sequence, not only in the preview.
-            - Existing CBZ/CBR conversion, preview, batch processing and device settings remain part of the app.
+            **Three core workflows**
+            1. **Standard conversion:** convert CBZ/CBR comic archives to XTC/XTCH.
+            2. **Panel-by-Panel:** automatically segment comic and manga pages into reading frames, with LTR/RTL reading order.
+            3. **Automatic bubble and text enlargement:** offline ONNX detection adds up to 10 speech-bubble views and up to 3 separate text/SFX views per panel (13 total maximum). Each zoom preserves the full panel as dimmed context and enlarges one target in place. Enabled by default in Panel-by-Panel mode.
 
-            **Important limitations**
-            - This is an experimental prerelease. The page-type router may still segment some complex pages incorrectly.
-            - Skewed/polygon panel regions are represented by rectangular bounds rather than polygon masks.
-            - CI verifies model integrity, unit tests and APK compilation; visual quality, memory use and inference speed still require testing on target Xteink devices and the comic regression corpus.
+            **Other changes**
+            - Improved bubble recall and aligned detection thresholds and zoom limits across Android, Windows and Web.
+            - Landscape orientation now applies to the cover by default; the cover remains a complete, unsegmented page. A portrait-cover option remains available.
+            - Web supports local browser-side RAR/CBR extraction; Windows uses native archive extraction.
+            - Updated English, Russian and Simplified Chinese Android documentation, plus Windows and Web README files.
 
-            **Installation:** Download `Xteink-CBZ-CBR-converter-0.2.0-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
+            **Known limitations**
+            - Panel detection can still require review on complex, borderless, overlapping or skewed page layouts.
+            - Bubble detection identifies regions; it does not OCR or transcribe dialogue.
+            - Multi-volume and password-protected RAR archives are not supported in Web.
+            - CI verifies compilation and tests; visual quality and performance should still be checked on target Xteink devices with real comic files.
 
-            The `-unsigned` APK is for build verification only and cannot be installed directly.
+            **Installation:** Download the signed APK below. The unsigned APK is included for build verification only and cannot be installed directly.
           files: |
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
