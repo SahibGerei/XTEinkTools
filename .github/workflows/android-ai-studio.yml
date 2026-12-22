@@ -2,7 +2,7 @@ name: Android AI Studio branch
 
 on:
   push:
-    branches: [ fix/ai-studio-panel-zoom, ai-studio-import ]
+    branches: [ fix/ai-studio-panel-zoom, fix/android-bubble-reading-order, ai-studio-import ]
   workflow_dispatch:
 
 permissions:
