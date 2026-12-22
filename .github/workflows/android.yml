@@ -149,7 +149,7 @@ jobs:
           source = path.read_text()
           source = source.replace("versionCode = 1", "versionCode = 3")
           source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.0-alpha"')
-          if 'versionName = "0.1.1-alpha"' not in source:
+          if 'versionName = "0.2.0-alpha"' not in source:
               raise SystemExit("Failed to set app version to 0.2.0-alpha")
           path.write_text(source)
           PY
