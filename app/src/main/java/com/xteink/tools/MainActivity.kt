@@ -975,11 +975,13 @@ private object XteinkConverter {
             onnxBubbleDetector ?: OnnxBubbleDetector(ctx.applicationContext).also { onnxBubbleDetector = it }
         }
         val analysis = detector.detect(panel, OUT_W, OUT_H, includeFreeText = true)
+        data class ZoomTarget(val rect: OnnxBubbleDetector.Rect, val scale: Float)
+
+        // Keep bubbles and free text/SFX in one collection so they share exactly
+        // the same visual-row grouping and comic/manga reading order.
         val bubbleTargets = analysis.bubbles
             .filter { it.needsZoom }
-            .sortedWith(compareBy<OnnxBubbleDetector.Bubble> { it.rect.top }
-                .thenBy { if (rtl) -it.rect.left else it.rect.left })
-            .map { it.rect to (18f / it.renderedGlyphHeightPx.coerceAtLeast(1f)).coerceIn(1.5f, 3.2f) }
+            .map { ZoomTarget(it.rect, (18f / it.renderedGlyphHeightPx.coerceAtLeast(1f)).coerceIn(1.5f, 3.2f)) }
 
         val freeTargets = analysis.freeText
             .filter { text ->
@@ -990,12 +992,20 @@ private object XteinkConverter {
                     overlapW * overlapH / area > 0.45f
                 }
             }
-            .sortedWith(compareBy<OnnxBubbleDetector.Detection> { it.rect.top }
-                .thenBy { if (rtl) -it.rect.left else it.rect.left })
-            .map { it.rect to 2f }
+            .map { ZoomTarget(it.rect, 2f) }
 
-        (bubbleTargets + freeTargets).mapNotNull { (rect, factor) ->
-            createPanelContextZoom(panel, rect, factor)
+        val orderedTargets = VisualReadingOrder.sort(
+            bubbleTargets + freeTargets,
+            { target ->
+                ReadingOrderRect(
+                    target.rect.left, target.rect.top,
+                    target.rect.right, target.rect.bottom
+                )
+            },
+            rtl
+        )
+        orderedTargets.mapNotNull { target ->
+            createPanelContextZoom(panel, target.rect, target.scale)
         }
     }.getOrDefault(emptyList())
 
