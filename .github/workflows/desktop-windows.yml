@@ -1,4 +1,5 @@
 name: Windows desktop app
+# Release commits publish the portable EXE to the shared v0.2.1-alpha release.
 
 on:
   push:
