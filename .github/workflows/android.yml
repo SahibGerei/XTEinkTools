@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [ main, experimental/alternative-panel-processing ]
+    branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles ]
   workflow_dispatch:
 
 permissions:
@@ -127,16 +127,30 @@ jobs:
       - name: Test experimental page-type router
         run: gradle --no-daemon :app:testDebugUnitTest
 
+      - name: Download offline ONNX bubble detector model
+        run: |
+          mkdir -p app/src/main/assets/models
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/SahibGerei/XTEinkTools-test-data/e7c3f036367374c8a9c27941ae7d7b283ff94bb6/public/models/detector-v4-s_int8.onnx \
+            -o app/src/main/assets/models/detector-v4-s_int8.onnx
+          test "$(stat -c%s app/src/main/assets/models/detector-v4-s_int8.onnx)" -gt 10000000
+
+      - name: Install Android ONNX bubble detector
+        run: python3 scripts/apply-onnx-bubble-detection.py
+
+      - name: Test Android ONNX detector
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Set release version
         run: |
           python3 - <<'PY'
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
-          source = source.replace("versionCode = 1", "versionCode = 2")
-          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.1.1-alpha"')
+          source = source.replace("versionCode = 1", "versionCode = 3")
+          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.0-alpha"')
           if 'versionName = "0.1.1-alpha"' not in source:
-              raise SystemExit("Failed to set app version to 0.1.1-alpha")
+              raise SystemExit("Failed to set app version to 0.2.0-alpha")
           path.write_text(source)
           PY
 
@@ -192,7 +206,7 @@ jobs:
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
           cp app/build/outputs/apk/release/app-release.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
             release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
@@ -213,25 +227,27 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.1.1-alpha
-          name: Xteink CBZ & CBR converter v0.1.1-alpha
+          tag_name: v0.2.0-alpha
+          name: Xteink CBZ & CBR converter v0.2.0-alpha
           prerelease: true
           generate_release_notes: true
           body: |
-            ## Experimental test build — alternative page processing
+            ## Xteink CBZ & CBR converter 0.2.0-alpha
 
-            This prerelease integrates an experimental page-type router into the Android panel-by-panel conversion path.
+            This prerelease integrates the experimental page-type router and offline ONNX bubble/text-region detection for Xteink reading analysis.
 
             **What's included**
             - Page-type classification and selection between experimental panel detectors.
             - Topology-contact, ThreeBand, RowLocal, HybridTopology and LocalZone detection routes.
             - Conservative quality and coverage checks intended to reject fragmented or incomplete layouts.
+            - Offline ONNX detection of speech bubbles, inner text regions and standalone SFX/narration.
+            - Bubble/text association and estimated glyph readability for Xteink screen profiles.
             - Existing CBZ/CBR conversion, preview and device settings remain part of the app.
 
             **Important limitations**
             - This is an experimental test build. Panel boundaries may differ from the stable build and some pages may be segmented incorrectly.
             - Skewed/polygon panel regions are currently cropped using rectangular bounds, not polygon masks.
-            - The Android CI smoke test passed, but this release is not a full validation against every page in the real comic corpus.
+            - CI smoke tests validate installation and compilation; model quality and inference performance still require real-device validation across the comic corpus.
 
             **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
 
