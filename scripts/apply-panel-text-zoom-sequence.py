@@ -46,10 +46,9 @@ helper = '''    private fun createTextZoomFrames(
         panel: Bitmap,
         rtl: Boolean
     ): List<Bitmap> {
-        val analysis = detector.detect(panel, 480, 800, minReadableGlyphPx = 11f, includeFreeText = true)
-        val candidates = mutableListOf<OnnxBubbleDetector.Rect>()
-        analysis.bubbles.filter { it.needsZoom }.forEach { candidates.add(it.rect) }
-        analysis.freeText.filter { it.score >= 0.55f }.forEach { candidates.add(it.rect) }
+        val analysis = detector.detect(panel, 480, 800, minReadableGlyphPx = 11f)
+        // Bubble and orphan text regions carry an explicit needsZoom readability decision.
+        val candidates = analysis.bubbles.filter { it.needsZoom }.map { it.rect }
 
         val ordered = candidates
             .distinctBy { listOf(it.left, it.top, it.right, it.bottom) }
