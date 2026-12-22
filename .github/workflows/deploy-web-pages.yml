@@ -41,7 +41,7 @@ jobs:
         run: bun run test:reading-order
 
       - name: Build for GitHub Pages
-        run: bun run build --base=/XTEINKTools/
+        run: bun run build --base=/XTEinkTools/
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
