@@ -22,8 +22,7 @@
     "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "spark-md5": "^3.0.2",
-    "7zip-bin-full": "26.6.0"
+    "spark-md5": "^3.0.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
@@ -36,7 +35,8 @@
     "concurrently": "^9.1.2",
     "electron": "^36.0.0",
     "electron-builder": "^26.0.12",
-    "wait-on": "^8.0.3"
+    "wait-on": "^8.0.3",
+    "7zip-bin-full": "26.6.0"
   },
   "main": "electron/main.cjs",
   "build": {
@@ -71,5 +71,16 @@
     },
     "executableName": "XteinkTools",
     "icon": "build/icon.ico"
-  }
+  },
+  "asarUnpack": [],
+  "extraResources": [
+    {
+      "from": "node_modules/7zip-bin-full/win/x64",
+      "to": "7zip",
+      "filter": [
+        "7z.exe",
+        "7z.dll"
+      ]
+    }
+  ]
 }
