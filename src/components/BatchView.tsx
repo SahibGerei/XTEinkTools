@@ -14,6 +14,8 @@ import { SettingSelect } from './SettingSelect';
 
 interface BatchViewProps {
   language: AppLanguage;
+  rightsConfirmed: boolean;
+  onRightsConfirmedChange: (v: boolean) => void;
   files: File[];
   folderSelected: boolean;
   onPickFiles: () => void;
@@ -269,10 +271,21 @@ export function BatchView(props: BatchViewProps) {
           </div>
         )}
 
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={props.rightsConfirmed}
+            disabled={running}
+            onChange={(e) => props.onRightsConfirmedChange(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-slate-900 dark:border-slate-700 dark:bg-slate-950"
+          />
+          <span>{tr('Я владею этими файлами или имею право конвертировать их для личного использования.', language)}</span>
+        </label>
+
         <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
           <button
             type="button"
-            disabled={running || files.length === 0}
+            disabled={running || files.length === 0 || !props.rightsConfirmed}
             onClick={props.onStart}
             className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
           >
