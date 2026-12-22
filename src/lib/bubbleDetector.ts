@@ -886,29 +886,39 @@ interface ZoomTargetSpec {
   medianGlyphHeightPx?: number;
 }
 
-function selectZoomTargets(panel: HTMLCanvasElement, analysis: BubblePageResult): ZoomTargetSpec[] {
-  const targets: ZoomTargetSpec[] = [];
-  for (const item of analysis.bubbles.filter((b) => b.needsZoom).slice(0, 6)) {
-    // Prefer the full speech bubble contour when it isn't overly padded by a long tail
+function selectZoomTargets(
+  panel: HTMLCanvasElement,
+  analysis: BubblePageResult,
+  rtl = false
+): ZoomTargetSpec[] {
+  const candidates: { target: ZoomTargetSpec; orderRect: BubbleRect }[] = [];
+  for (const item of analysis.bubbles.filter((b) => b.needsZoom)) {
+    // Prefer the full speech bubble contour when it isn't overly padded by a long tail.
     const useFullBubble =
       item.kind === 'bubble' && rectArea(item.rect) <= rectArea(item.textRect) * 2.6;
     const rect = useFullBubble
       ? item.rect
       : padRect(item.textRect, 14, panel.width, panel.height);
-    targets.push({
-      rect,
-      kind: item.kind,
-      renderedPx: Math.round(item.renderedGlyphHeightPx * 10) / 10,
-      medianGlyphHeightPx: item.medianGlyphHeightPx,
+    candidates.push({
+      orderRect: item.rect,
+      target: {
+        rect,
+        kind: item.kind,
+        renderedPx: Math.round(item.renderedGlyphHeightPx * 10) / 10,
+        medianGlyphHeightPx: item.medianGlyphHeightPx,
+      },
     });
   }
-  for (const item of analysis.freeText.slice(0, 2)) {
-    targets.push({
-      rect: padRect(item.rect, 10, panel.width, panel.height),
-      kind: 'text',
+  for (const item of analysis.freeText) {
+    candidates.push({
+      orderRect: item.rect,
+      target: { rect: padRect(item.rect, 10, panel.width, panel.height), kind: 'text' },
     });
   }
-  return targets;
+
+  return sortVisualReadingOrder(candidates, (candidate) => candidate.orderRect, rtl)
+    .slice(0, 8)
+    .map((candidate) => candidate.target);
 }
 
 export interface TextZoomCanvasesResult {
