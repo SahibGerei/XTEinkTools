@@ -1,7 +1,8 @@
 name: Android APK
 on:
   push:
-    branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci ]
+    branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci, release/0.2.0-stable ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
@@ -146,10 +147,10 @@ jobs:
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
-          source = source.replace("versionCode = 1", "versionCode = 3")
-          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.0-alpha"')
-          if 'versionName = "0.2.0-alpha"' not in source:
-              raise SystemExit("Failed to set app version to 0.2.0-alpha")
+          source = source.replace("versionCode = 1", "versionCode = 4")
+          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.0"')
+          if 'versionName = "0.2.0"' not in source:
+              raise SystemExit("Failed to set app version to 0.2.0")
           path.write_text(source)
           PY
 
@@ -205,14 +206,14 @@ jobs:
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
           cp app/build/outputs/apk/release/app-release.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-unsigned.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Xteink-CBZ-CBR-converter-release-unsigned
+          name: Xteink-CBZ-CBR-converter-release-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
@@ -223,36 +224,36 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.2.0-alpha
-          name: Xteink CBZ & CBR converter v0.2.0-alpha
-          prerelease: true
+          tag_name: ${{ github.ref_name }}
+          name: Xteink CBZ & CBR converter ${{ github.ref_name }}
+          prerelease: false
           generate_release_notes: true
           body: |
-            ## Xteink CBZ & CBR converter 0.2.0-alpha
+            ## Xteink CBZ & CBR converter 0.2.0
 
-            This prerelease integrates the experimental page-type router and offline ONNX bubble/text-region detection for Xteink reading analysis.
+            Stable Android release for preparing CBZ/CBR comics for Xteink readers.
 
-            **What's included**
-            - Page-type classification and selection between experimental panel detectors.
-            - Topology-contact, ThreeBand, RowLocal, HybridTopology and LocalZone detection routes.
-            - Conservative quality and coverage checks intended to reject fragmented or incomplete layouts.
-            - Offline ONNX detection of speech bubbles, inner text regions and standalone SFX/narration.
-            - Bubble/text association and estimated glyph readability for Xteink screen profiles.
-            - Existing CBZ/CBR conversion, preview and device settings remain part of the app.
+            **Included**
+            - CBZ and CBR conversion to XTC/XTCH.
+            - Xteink X3, X4 and X4 Pro profiles.
+            - Panel-by-Panel page-type routing and panel detection.
+            - Offline ONNX speech-bubble and text-region analysis.
+            - Text readability estimation and automatic text zoom previews.
+            - Batch conversion, page preview, zoom/pan and reading-direction settings.
 
-            **Important limitations**
-            - This is an experimental test build. Panel boundaries may differ from the stable build and some pages may be segmented incorrectly.
-            - Skewed/polygon panel regions are currently cropped using rectangular bounds, not polygon masks.
-            - CI smoke tests validate installation and compilation; model quality and inference performance still require real-device validation across the comic corpus.
+            **Notes**
+            - Review the panel preview before batch converting unusual or complex comic layouts.
+            - Panel crops use rectangular bounds; slanted panel edges are not polygon-masked.
+            - Bubble analysis detects regions and estimates readability; it does not perform OCR or translate dialogue.
+            - Validate output on the target Xteink model and firmware.
 
-            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
-
-            The `-unsigned` APK is for build verification only and cannot be installed directly.
+            **Installation:** Download the signed `Xteink-CBZ-CBR-converter-0.2.0.apk`.
+            The `-unsigned.apk` artifact is for build verification only and cannot be installed directly.
           files: |
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
