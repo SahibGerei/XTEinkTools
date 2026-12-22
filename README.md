@@ -19,7 +19,8 @@ An Android app for preparing comic archives and images for **Xteink e-readers**.
   - Xteink X4 — 480 × 800
   - Xteink X4 Pro — 480 × 800
 - **Preview and image positioning:** inspect comic pages, zoom and pan images before conversion.
-- **Panel-by-Panel:** split comic pages into individual panels, with configurable reading direction (LTR / RTL).
+- **Panel-by-Panel:** automatically analyse comic and manga pages and split detected panels into individual reading frames, with configurable reading direction (LTR / RTL).
+- **Automatic bubble and text enlargement:** offline ONNX detection adds up to 10 speech-bubble views and up to 3 separate text/SFX views per panel (13 views maximum). Each zoom keeps the complete panel visible as a dimmed context and enlarges one target in place. This feature is enabled by default in Panel-by-Panel mode; it detects regions but does not OCR or transcribe dialogue.
 - **Bubble and text analysis:** offline ONNX detection of speech bubbles, text areas and SFX, with estimated readability for Xteink screens. It detects regions; it does not perform OCR or transcribe dialogue.
 - **Orientation controls:** portrait or landscape output, optional clockwise rotation and portrait cover handling.
 - **Batch conversion:** process several archives or a folder of comics, choose output format and conversion options, and monitor progress.
