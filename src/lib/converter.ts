@@ -378,7 +378,8 @@ export async function detectPanelBubbles(
     opts.mode,
     opts.dither,
     orientation,
-    opts.flipClockwise
+    opts.flipClockwise,
+    opts.panelOrder.startsWith('Манга')
   );
 }
 
@@ -503,7 +504,8 @@ export async function convertFilesToBytes(
           opts.outW,
           opts.outH,
           panelOrientation,
-          opts.flipClockwise
+          opts.flipClockwise,
+          opts.panelOrder.startsWith('Манга')
         );
         if (res.status === 'ready') {
           bubbleStatus = 'ready';

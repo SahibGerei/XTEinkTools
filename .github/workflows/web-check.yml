@@ -1,0 +1,27 @@
+name: Web app checks
+
+on:
+  pull_request:
+    branches: [ai-studio-import]
+  push:
+    branches: [fix/bubble-reading-order]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Type-check
+        run: bun run lint
+      - name: Run reading-order regression tests
+        run: bun run test:reading-order
+      - name: Build web app
+        run: bun run build
