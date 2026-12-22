@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package-windows:
@@ -58,3 +58,12 @@ jobs:
           path: release/XteinkTools-*-x64.exe
           if-no-files-found: error
           retention-days: 90
+      - name: Publish Windows portable EXE to GitHub Release
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v0.2.1-alpha
+          name: Xteink CBZ & CBR converter v0.2.1-alpha
+          files: release/XteinkTools-*-x64.exe
+          overwrite_files: true
+          fail_on_unmatched_files: true
