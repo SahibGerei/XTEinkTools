@@ -99,27 +99,15 @@
 +         // Aim for a readable glyph size while keeping the bubble anchored at its original center.
 +         val scale = (18f / bubble.renderedGlyphHeightPx.coerceAtLeast(1f))
 +             .coerceIn(1.25f, 2.4f)
-+         val centerX = (bounds.left + bounds.right) / 2f
-+         val centerY = (bounds.top + bounds.bottom) / 2f
-+         val targetWidth = (srcRight - srcLeft) * scale
-+         val targetHeight = (srcBottom - srcTop) * scale
-+         val maxScale = minOf(
-+             panel.width.toFloat() / targetWidth,
-+             panel.height.toFloat() / targetHeight,
-+             1f
-+         )
-+         val actualScale = scale * maxScale
-+         // Clamp dimensions before calculating the valid coordinate range.
-+         // Float rounding can otherwise make panel.width - destWidth slightly negative
-+         // (for example -3.0517578E-5), causing coerceIn(0f, negative) to throw.
-+         val destWidth = ((srcRight - srcLeft) * actualScale)
-+             .coerceIn(1f, panel.width.toFloat())
-+         val destHeight = ((srcBottom - srcTop) * actualScale)
-+             .coerceIn(1f, panel.height.toFloat())
-+         val maxLeft = (panel.width.toFloat() - destWidth).coerceAtLeast(0f)
-+         val maxTop = (panel.height.toFloat() - destHeight).coerceAtLeast(0f)
-+         val left = (centerX - destWidth / 2f).coerceIn(0f, maxLeft)
-+         val top = (centerY - destHeight / 2f).coerceIn(0f, maxTop)
++         // Center the enlarged source on the detected text, not the outer bubble.
++         // The overlay may extend beyond the panel; Canvas clips it to the page bounds.
++         // Never shrink the requested zoom just to fit a large bubble rectangle.
++         val centerX = (bubble.textRect.left + bubble.textRect.right) / 2f
++         val centerY = (bubble.textRect.top + bubble.textRect.bottom) / 2f
++         val destWidth = ((srcRight - srcLeft) * scale).coerceAtLeast(1f)
++         val destHeight = ((srcBottom - srcTop) * scale).coerceAtLeast(1f)
++         val left = centerX - destWidth / 2f
++         val top = centerY - destHeight / 2f
 +         val destination = android.graphics.RectF(
 +             left, top, left + destWidth, top + destHeight
 +         )
