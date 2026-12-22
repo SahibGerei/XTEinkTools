@@ -55,7 +55,7 @@ panel_match = re.search(r'fun panelGallery\(([^)]*)\)', s)
 if not panel_match:
     raise SystemExit("Could not locate panelGallery declaration")
 cache_old = 'val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}".hashCode().toUInt().toString(16)'
-cache_new = 'val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}|${orientation}|${flipClockwise}|${keepCoverPortrait}".hashCode().toUInt().toString(16)'
+cache_new = 'val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}|${orientation}|${flipClockwise}|${keepCoverPortrait}|cover-v2".hashCode().toUInt().toString(16)'
 if cache_old in s:
     s = s.replace(cache_old, cache_new, 1)
 
