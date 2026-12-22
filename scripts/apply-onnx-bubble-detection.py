@@ -158,7 +158,7 @@ if loop_pos < 0: raise SystemExit("Archive page loop not found in panelGallery")
 loop_tail = block[loop_pos:]
 loop_anchor = 'val panels = detectPanels(source, readingOrder.startsWith("Манга"))'
 if loop_tail.count(loop_anchor) != 1: raise SystemExit("Expected one panel detection call in archive page loop")
-loop_tail = loop_tail.replace(loop_anchor, 'val panels = if (fileIndex == 0) listOf(source) else detectPanels(source, readingOrder.startsWith("Манга"))', 1)
+loop_tail = loop_tail.replace(loop_anchor, 'val panels = if (index == 0) listOf(source) else detectPanels(source, readingOrder.startsWith("Манга"))', 1)
 block = block[:loop_pos] + loop_tail
 cache='return ComicGallery(thumbs, if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null)'
 if cache in block:
