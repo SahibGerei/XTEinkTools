@@ -214,7 +214,7 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Xteink-CBZ-CBR-converter-release-unsigned
+          name: Xteink-CBZ-CBR-converter-0.2.0-alpha-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
@@ -241,7 +241,7 @@ jobs:
             - Page-type classification and selection between experimental panel detectors.
             - Topology-contact, ThreeBand, RowLocal, HybridTopology and LocalZone detection routes.
             - Conservative quality and coverage checks intended to reject fragmented or incomplete layouts.
-            - Offline ONNX detection of speech bubbles, inner text regions and standalone SFX/narration.
+            - Verified offline ONNX model assets and detection of speech bubbles, inner text regions and standalone SFX/narration.
             - Bubble/text association and estimated glyph readability for Xteink screen profiles.
             - Full-panel context zooms: the panel remains visible but dimmed while one selected bubble or SFX region is enlarged in place.
             - Bubble and SFX targets share one visual-row sorter: top-to-bottom, LTR for comics and RTL for manga.
@@ -258,6 +258,6 @@ jobs:
             The `-unsigned` APK is for build verification only and cannot be installed directly.
           files: |
             release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
