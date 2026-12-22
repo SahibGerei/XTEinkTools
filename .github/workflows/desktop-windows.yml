@@ -1,0 +1,43 @@
+name: Windows desktop app
+
+on:
+  push:
+    branches: [desktop/windows]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "electron/**"
+      - "package.json"
+      - "vite.config.ts"
+      - "index.html"
+      - ".github/workflows/desktop-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install
+      - name: Type-check
+        run: bun run lint
+      - name: Reading-order regression tests
+        run: bun run test:reading-order
+      - name: Build Windows installers
+        run: bun run desktop:dist
+      - name: Upload EXE and MSI
+        uses: actions/upload-artifact@v4
+        with:
+          name: xteink-tools-windows
+          path: |
+            release/*.exe
+            release/*.msi
+          if-no-files-found: error
+          retention-days: 90

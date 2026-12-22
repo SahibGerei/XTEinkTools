@@ -1,3 +1,11 @@
+declare global {
+  interface Window {
+    xteinkDesktop?: {
+      extractRarArchive: (archive: ArrayBuffer) => Promise<Array<{ name: string; data: ArrayBuffer }>>;
+    };
+  }
+}
+
 import JSZip from 'jszip';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -100,7 +108,19 @@ export async function extractArchiveImages(file: File): Promise<HTMLCanvasElemen
   const sig = detectArchiveSignature(bytes);
 
   if (sig === 'rar') {
-    throw new Error('RAR_UNSUPPORTED');
+    const desktopBridge = window.xteinkDesktop;
+    if (!desktopBridge) throw new Error('RAR_UNSUPPORTED');
+    const extracted = await desktopBridge.extractRarArchive(await file.arrayBuffer());
+    const canvases: HTMLCanvasElement[] = [];
+    for (const entry of extracted) {
+      try {
+        canvases.push(await decodeImageBlobToCanvas(new Blob([entry.data])));
+      } catch {
+        // Ignore unsupported or damaged image entries, matching CBZ handling.
+      }
+    }
+    if (canvases.length === 0) throw new Error('NO_IMAGES_IN_ARCHIVE');
+    return canvases;
   }
   if (sig !== 'zip') {
     throw new Error('INVALID_ARCHIVE');

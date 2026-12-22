@@ -28,6 +28,7 @@ function onnxMimePlugin() {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss(), onnxMimePlugin()],
   assetsInclude: ['**/*.onnx'],
   server: {
