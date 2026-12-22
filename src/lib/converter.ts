@@ -378,7 +378,8 @@ export async function detectPanelBubbles(
     opts.mode,
     opts.dither,
     orientation,
-    opts.flipClockwise
+    opts.flipClockwise,
+    opts.panelOrder.startsWith('Манга')
   );
 }
 
