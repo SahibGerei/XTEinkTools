@@ -1,6 +1,7 @@
 import modelAssetUrl from '../assets/detector-v4-s_int8.onnx?url';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import type { BubbleWorkerRequest, BubbleWorkerResponse } from './bubbleDetector.worker';
+import { sortVisualReadingOrder } from './readingOrder';
 import {
   createLightThumbnailDataUrl,
   orientCanvas,
@@ -511,7 +512,8 @@ export async function detectBubblesInCanvas(
   deviceHeight: number,
   minReadableGlyphPx = 11,
   includeFreeText = true,
-  orientation: ReadingOrientation = 'Portrait'
+  orientation: ReadingOrientation = 'Portrait',
+  rtl = false
 ): Promise<BubblePageResult> {
   const origW = canvas.width;
   const origH = canvas.height;
@@ -667,8 +669,10 @@ export async function detectBubblesInCanvas(
     );
   }
 
-  const all = [...foundBubbles, ...orphanText].sort(
-    (a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left
+  const all = sortVisualReadingOrder(
+    [...foundBubbles, ...orphanText],
+    (item) => item.rect,
+    rtl
   );
 
   const dedupFreeText = includeFreeText
@@ -932,7 +936,8 @@ export async function extractBubbleZoomCanvases(
   deviceWidth: number,
   deviceHeight: number,
   orientation: ReadingOrientation = 'Portrait',
-  flipClockwise = true
+  flipClockwise = true,
+  rtl = false
 ): Promise<TextZoomCanvasesResult> {
   try {
     const analysis = await detectBubblesInCanvas(
@@ -941,9 +946,10 @@ export async function extractBubbleZoomCanvases(
       deviceHeight,
       11,
       true,
-      orientation
+      orientation,
+      rtl
     );
-    const targets = selectZoomTargets(panel, analysis);
+    const targets = selectZoomTargets(panel, analysis, rtl);
     const canvases: HTMLCanvasElement[] = [];
     for (const target of targets) {
       const overlay = composeBubbleOverlayCanvas(
@@ -975,7 +981,8 @@ export async function detectTextZoomsFromCanvas(
   mode: OutputMode = '1-bit XTC',
   dither: DitherAlgo = 'Stucki',
   orientation: ReadingOrientation = 'Portrait',
-  flipClockwise = true
+  flipClockwise = true,
+  rtl = false
 ): Promise<TextZoomDetectionResult> {
   try {
     const analysis = await detectBubblesInCanvas(
@@ -984,10 +991,11 @@ export async function detectTextZoomsFromCanvas(
       deviceHeight,
       11,
       true,
-      orientation
+      orientation,
+      rtl
     );
     const items: BubbleZoomItem[] = [];
-    for (const target of selectZoomTargets(panel, analysis)) {
+    for (const target of selectZoomTargets(panel, analysis, rtl)) {
       const built = await buildZoomItem(
         panel,
         target,
