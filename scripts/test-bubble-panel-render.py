@@ -90,13 +90,23 @@ def detect(image, dw=480, dh=800):
     texts=[d for d in raw if d["cls"]==1]
     result=[]
     fit=min(dw/w,dh/h)
-    for bubble in bubbles:
-        inner=[]
-        for txt in texts:
-            a=txt["box"]; b=bubble["box"]
-            inter=max(0,min(a[2],b[2])-max(a[0],b[0]))*max(0,min(a[3],b[3])-max(a[1],b[1]))
-            area=max(1,(a[2]-a[0])*(a[3]-a[1]))
-            if inter/area>=.45: inner.append(txt)
+    assignments={i:[] for i in range(len(bubbles))}
+    matched_text=set()
+    # Match each text box to only its best-overlap speech bubble, as in Kotlin.
+    for ti,txt in enumerate(texts):
+        candidates=[]
+        for bi,bubble in enumerate(bubbles):
+            x=txt["box"]; y=bubble["box"]
+            inter=max(0,min(x[2],y[2])-max(x[0],y[0]))*max(0,min(x[3],y[3])-max(x[1],y[1]))
+            area=max(1,(x[2]-x[0])*(x[3]-x[1]))
+            overlap=inter/area
+            if overlap>=.45: candidates.append((bi,overlap))
+        if candidates:
+            owner=max(candidates,key=lambda item:item[1])[0]
+            assignments[owner].append(txt)
+            matched_text.add(ti)
+    for bi,bubble in enumerate(bubbles):
+        inner=assignments[bi]
         if not inner and bubble["score"]<.78: continue
         b=bubble["box"]
         if inner:
@@ -110,12 +120,9 @@ def detect(image, dw=480, dh=800):
         rendered=glyph*fit
         result.append({"box":b,"text":text_rect,"glyph":glyph,"rendered":rendered,
                        "needs_zoom":rendered<11,"confidence":bubble["score"]})
-    # Orphan inner-text boxes, same thresholds as Android detector.
-    for txt in texts:
-        if txt["score"]<.60: continue
-        if any((lambda a,b: max(0,min(a[2],b[2])-max(a[0],b[0]))*max(0,min(a[3],b[3])-max(a[1],b[1])) /
-               max(1,(a[2]-a[0])*(a[3]-a[1])) >= .45)(txt["box"],b["box"]) for b in bubbles):
-            continue
+    # Orphan inner-text boxes are those not assigned to any bubble.
+    for ti,txt in enumerate(texts):
+        if ti in matched_text or txt["score"]<.60: continue
         a=txt["box"]; l=max(0,a[0]-14); t=max(0,a[1]-14); r=min(w,a[2]+14); b=min(h,a[3]+14)
         glyph=estimate_glyph(image,a); rendered=glyph*fit
         result.append({"box":(l,t,r,b),"text":a,"glyph":glyph,"rendered":rendered,
