@@ -457,25 +457,32 @@ export function App() {
           const thumbKey = `${panelKey}:${orientation}:${flipClockwise}:${keepCoverPortrait}`;
           streamLightThumbnails(rawPanels, thumbKey, panelThumbsRef, setPanelThumbnails);
 
-          // 3) Check bubble cache first; otherwise run ONNX detection in background
-          const bubbleKey = `${panelKey}:${clampedIdx}:${outW}x${outH}:${mode}:${dither}:${orientation}:${flipClockwise}:${keepCoverPortrait}`;
-          const cachedBubble = bubbleCacheRef.current.get(bubbleKey);
-          if (cachedBubble && cachedBubble.status === 'ready') {
-            setBubbleThumbnails(cachedBubble.items);
-            setBubbleStatus(cachedBubble.status);
+          // The cover is intentionally not analyzed for speech bubbles.
+          if (clampedIdx === 0) {
+            setBubbleThumbnails([]);
+            setBubbleStatus('idle');
             setBubbleErrorDetail('');
           } else {
-            setBubbleThumbnails([]);
-            const res = await detectPanelBubbles(rawPanels[clampedIdx], clampedIdx, opts);
-            if (cancelled) return;
-            if (res.status === 'ready') {
-              bubbleCacheRef.current.set(bubbleKey, res);
+            // Check bubble cache first; otherwise run ONNX detection in background.
+            const bubbleKey = `${panelKey}:${clampedIdx}:${outW}x${outH}:${mode}:${dither}:${orientation}:${flipClockwise}:${keepCoverPortrait}`;
+            const cachedBubble = bubbleCacheRef.current.get(bubbleKey);
+            if (cachedBubble && cachedBubble.status === 'ready') {
+              setBubbleThumbnails(cachedBubble.items);
+              setBubbleStatus(cachedBubble.status);
               setBubbleErrorDetail('');
             } else {
-              setBubbleErrorDetail(res.errorDetail ?? '');
+              setBubbleThumbnails([]);
+              const res = await detectPanelBubbles(rawPanels[clampedIdx], clampedIdx, opts);
+              if (cancelled) return;
+              if (res.status === 'ready') {
+                bubbleCacheRef.current.set(bubbleKey, res);
+                setBubbleErrorDetail('');
+              } else {
+                setBubbleErrorDetail(res.errorDetail ?? '');
+              }
+              setBubbleThumbnails(res.items);
+              setBubbleStatus(res.status);
             }
-            setBubbleThumbnails(res.items);
-            setBubbleStatus(res.status);
           }
         } else {
           const srcKey = `${fileKey}:${selectedTool.kind}`;
