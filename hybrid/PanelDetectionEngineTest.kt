@@ -104,4 +104,32 @@ class PanelDetectionEngineTest {
         }
         assertEquals(4, PanelDetectionEngine.detect(c.width, c.height, c.pixels, false).size)
     }
+
+    @Test fun splitCoordinatesStayInsideWideWhiteGutters() {
+        val c = Canvas(240, 320, 255)
+        c.art(8, 8, 116, 156, 31); c.art(124, 8, 232, 156, 32)
+        c.art(8, 164, 116, 312, 33); c.art(124, 164, 232, 312, 34)
+
+        val panels = PanelDetectionEngine.detect(c.width, c.height, c.pixels, false)
+        assertEquals(4, panels.size)
+        // The horizontal and vertical cuts must land in the deliberately empty
+        // gutters (x=116..124, y=156..164), not through the artwork.
+        assertTrue(panels.all { it.left <= 8 && it.right >= 232 || it.right <= 116 || it.left >= 124 })
+        assertTrue(panels.all { it.top <= 8 && it.bottom >= 312 || it.bottom <= 156 || it.top >= 164 })
+        assertTrue(panels.all { it.width >= 100 && it.height >= 140 })
+    }
+
+    @Test fun darkGutterLayoutKeepsFourDistinctPanelBounds() {
+        val c = Canvas(240, 320, 0)
+        c.art(8, 8, 116, 156, 41); c.art(124, 8, 232, 156, 42)
+        c.art(8, 164, 116, 312, 43); c.art(124, 164, 232, 312, 44)
+
+        val panels = PanelDetectionEngine.detect(c.width, c.height, c.pixels, false)
+        assertEquals(4, panels.size)
+        assertTrue(panels.all { it.left >= 0 && it.top >= 0 && it.right <= 240 && it.bottom <= 320 })
+        assertTrue(panels.all { it.width >= 100 && it.height >= 140 })
+        assertTrue(panels[0].top < panels[2].top)
+        assertTrue(panels[0].left < panels[1].left)
+    }
+
 }
