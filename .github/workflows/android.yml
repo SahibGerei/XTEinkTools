@@ -130,10 +130,8 @@ jobs:
       - name: Download offline ONNX bubble detector model
         run: |
           mkdir -p app/src/main/assets/models
-          curl --fail --location --retry 3 \
-            https://raw.githubusercontent.com/SahibGerei/XTEinkTools-test-data/e7c3f036367374c8a9c27941ae7d7b283ff94bb6/public/models/detector-v4-s_int8.onnx \
-            -o app/src/main/assets/models/detector-v4-s_int8.onnx
-          test "$(stat -c%s app/src/main/assets/models/detector-v4-s_int8.onnx)" -gt 10000000
+          cat model-parts/detector-v4-s_int8.onnx.part-* > app/src/main/assets/models/detector-v4-s_int8.onnx
+          test "$(stat -c%s app/src/main/assets/models/detector-v4-s_int8.onnx)" -eq 11120765
 
       - name: Install Android ONNX bubble detector
         run: python3 scripts/apply-onnx-bubble-detection.py
