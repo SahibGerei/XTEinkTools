@@ -896,7 +896,7 @@ function selectZoomTargets(
   rtl = false
 ): ZoomTargetSpec[] {
   const candidates: { target: ZoomTargetSpec; orderRect: BubbleRect }[] = [];
-  for (const item of analysis.bubbles.filter((b) => b.needsZoom)) {
+  for (const item of analysis.bubbles.filter((b) => b.needsZoom).slice(0, 6)) {
     // Prefer the full speech bubble contour when it isn't overly padded by a long tail.
     const useFullBubble =
       item.kind === 'bubble' && rectArea(item.rect) <= rectArea(item.textRect) * 2.6;
@@ -913,7 +913,7 @@ function selectZoomTargets(
       },
     });
   }
-  for (const item of analysis.freeText) {
+  for (const item of analysis.freeText.slice(0, 2)) {
     candidates.push({
       orderRect: item.rect,
       target: { rect: padRect(item.rect, 10, panel.width, panel.height), kind: 'text' },
