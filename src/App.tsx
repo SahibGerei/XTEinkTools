@@ -79,10 +79,25 @@ function acceptForKind(kind: ToolDef['kind']): string {
 function mapConversionError(err: unknown, language: AppLanguage): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg === 'RAR_UNSUPPORTED') {
-    return tr(
-      'RAR/CBR архивы не поддерживаются в чистом браузере. Пожалуйста, перепакуйте архив в CBZ/ZIP.',
-      language
-    );
+    return language === 'ru'
+      ? 'Не удалось инициализировать распаковщик RAR в браузере.'
+      : language === 'zh'
+        ? '无法在浏览器中初始化 RAR 解压程序。'
+        : 'Could not initialize the browser RAR extractor.';
+  }
+  if (msg === 'RAR_MULTIVOLUME_UNSUPPORTED') {
+    return language === 'ru'
+      ? 'Многотомные RAR-архивы пока не поддерживаются. Выберите полный архив целиком.'
+      : language === 'zh'
+        ? '暂不支持分卷 RAR 压缩包。请选择完整压缩包。'
+        : 'Multi-volume RAR archives are not supported yet. Select a complete archive.';
+  }
+  if (msg === 'RAR_ENCRYPTED_UNSUPPORTED') {
+    return language === 'ru'
+      ? 'RAR-архивы с паролем пока не поддерживаются.'
+      : language === 'zh'
+        ? '暂不支持受密码保护的 RAR 压缩包。'
+        : 'Password-protected RAR archives are not supported yet.';
   }
   if (msg === 'WEB_CORS_UNSUPPORTED') {
     return tr(
