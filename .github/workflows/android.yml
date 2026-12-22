@@ -214,7 +214,7 @@ jobs:
       - name: Generate release checksums
         run: |
           cd release-artifact
-          sha256sum *.apk > SHA256SUMS.txt
+          sha256sum Xteink-CBZ-CBR-converter-0.2.0.apk > SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v6
         with:
@@ -259,7 +259,6 @@ jobs:
             The `-unsigned.apk` artifact is for build verification only and cannot be installed directly.
           files: |
             release-artifact/Xteink-CBZ-CBR-converter-0.2.0.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-unsigned.apk
             release-artifact/SHA256SUMS.txt
           fail_on_unmatched_files: true
           overwrite_files: true
