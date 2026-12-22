@@ -6,6 +6,13 @@ Notable changes are listed here. Versions before the first public release are de
 
 - Future changes will be listed here.
 
+## 0.2.0-alpha (2026-12-22)
+
+- Integrate the experimental page-type router into the Android panel-by-panel path.
+- Add offline ONNX detection of speech bubbles, inner text regions and standalone text/SFX.
+- Pair text regions with enclosing bubbles and estimate text readability on Xteink screen profiles.
+- Keep neural bubble detection separate from panel segmentation; it does not alter panel boundaries.
+
 ## 0.1.1-alpha (2026-12-04)
 
 - Detect CBZ/CBR archive formats by file signature rather than filename extension.

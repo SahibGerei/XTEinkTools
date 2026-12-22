@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [ main ]
+    branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci ]
   workflow_dispatch:
 
 permissions:
@@ -121,16 +121,35 @@ jobs:
       - name: Test hybrid panel detection engine
         run: gradle --no-daemon :app:testDebugUnitTest
 
+      - name: Install experimental page-type router
+        run: python3 scripts/apply-experimental-panel-router.py
+
+      - name: Test experimental page-type router
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Download offline ONNX bubble detector model
+        run: |
+          mkdir -p app/src/main/assets/models
+          cat model-parts/detector-v4-s_int8.onnx.part-* > app/src/main/assets/models/detector-v4-s_int8.onnx
+          test "$(stat -c%s app/src/main/assets/models/detector-v4-s_int8.onnx)" -eq 11120765
+          test "$(git hash-object app/src/main/assets/models/detector-v4-s_int8.onnx)" = "a5a20c89732a476fb0d140e836e4e9694dd40d9f"
+
+      - name: Install Android ONNX bubble detector
+        run: python3 scripts/apply-onnx-bubble-detection.py
+
+      - name: Test Android ONNX detector
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Set release version
         run: |
           python3 - <<'PY'
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
-          source = source.replace("versionCode = 1", "versionCode = 2")
-          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.1.1-alpha"')
-          if 'versionName = "0.1.1-alpha"' not in source:
-              raise SystemExit("Failed to set app version to 0.1.1-alpha")
+          source = source.replace("versionCode = 1", "versionCode = 3")
+          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.0-alpha"')
+          if 'versionName = "0.2.0-alpha"' not in source:
+              raise SystemExit("Failed to set app version to 0.2.0-alpha")
           path.write_text(source)
           PY
 
@@ -186,7 +205,7 @@ jobs:
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
           cp app/build/outputs/apk/release/app-release.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
             release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
@@ -207,26 +226,31 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.1.1-alpha
-          name: Xteink CBZ & CBR converter v0.1.1-alpha
+          tag_name: v0.2.0-alpha
+          name: Xteink CBZ & CBR converter v0.2.0-alpha
           prerelease: true
           generate_release_notes: true
           body: |
-            ## Xteink CBZ & CBR converter 0.1.1-alpha
+            ## Xteink CBZ & CBR converter 0.2.0-alpha
 
-            This update improves conversion reliability and error reporting.
+            This prerelease integrates the experimental page-type router and offline ONNX bubble/text-region detection for Xteink reading analysis.
 
-            **What's new**
-            - Detect CBZ/CBR archive formats by file signature instead of filename extension.
-            - Show clearer messages for damaged or unsupported ZIP/RAR archives.
-            - Improve handling of memory, file access, storage and output-writing failures.
-            - Remove incomplete output files after failed conversions.
-            - Record technical conversion errors in the Android system log for troubleshooting.
-            - Apply the same readable error messages to batch conversion.
+            **What's included**
+            - Page-type classification and selection between experimental panel detectors.
+            - Topology-contact, ThreeBand, RowLocal, HybridTopology and LocalZone detection routes.
+            - Conservative quality and coverage checks intended to reject fragmented or incomplete layouts.
+            - Offline ONNX detection of speech bubbles, inner text regions and standalone SFX/narration.
+            - Bubble/text association and estimated glyph readability for Xteink screen profiles.
+            - Existing CBZ/CBR conversion, preview and device settings remain part of the app.
 
-            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. This APK is signed with the project's permanent signing key, so it can be installed as an update over the previous version.
+            **Important limitations**
+            - This is an experimental test build. Panel boundaries may differ from the stable build and some pages may be segmented incorrectly.
+            - Skewed/polygon panel regions are currently cropped using rectangular bounds, not polygon masks.
+            - CI smoke tests validate installation and compilation; model quality and inference performance still require real-device validation across the comic corpus.
 
-            The file with the `-unsigned` suffix is an unsigned build for verification and cannot be installed directly.
+            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
+
+            The `-unsigned` APK is for build verification only and cannot be installed directly.
           files: |
             release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
             release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
