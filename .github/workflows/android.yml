@@ -137,6 +137,9 @@ jobs:
       - name: Install Android ONNX bubble detector
         run: python3 scripts/apply-onnx-bubble-detection.py
 
+      - name: Integrate text zoom repeats into Panel-by-Panel export
+        run: python3 scripts/apply-panel-text-zoom-sequence.py
+
       - name: Test Android ONNX detector
         run: gradle --no-daemon :app:testDebugUnitTest
 
