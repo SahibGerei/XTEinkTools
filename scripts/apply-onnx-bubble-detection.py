@@ -152,13 +152,14 @@ block=s[start:end]
 thumbs='        val thumbnails = mutableListOf<Bitmap>()'
 if thumbs not in block: raise SystemExit("panelGallery thumbnail list not found")
 block=block.replace(thumbs,thumbs+'\n        val textZooms = mutableListOf<Bitmap>()',1)
+block=block.replace('val panels = detectPanels(source, readingOrder.startsWith("Манга"))', 'val panels = if (fileIndex == 0) listOf(source) else detectPanels(source, readingOrder.startsWith("Манга"))', 1)
 cache='return ComicGallery(thumbs, if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null)'
 if cache in block:
     block=block.replace(cache,'val cachedPage = if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null\n            val cachedZooms = cachedPage?.let { detectTextZooms(ctx, it, readingOrder.startsWith("Манга")) }.orEmpty()\n            return ComicGallery(thumbs, cachedPage, cachedZooms)',1)
 pattern=r'(?m)^(\s*)if \(index == selectedIndex\) selected = rendered else rendered.recycle\(\)$'
 def replace_selected(m):
     indent=m.group(1)
-    return indent+'if (index == selectedIndex) {\n'+indent+'    selected = rendered\n'+indent+'    textZooms.addAll(detectTextZooms(ctx, panel, readingOrder.startsWith("Манга")))\n'+indent+'} else rendered.recycle()'
+    return indent+'if (index == selectedIndex) {\n'+indent+'    selected = rendered\n'+indent+'    if (fileIndex > 0) textZooms.addAll(detectTextZooms(ctx, panel, readingOrder.startsWith("Манга")))\n'+indent+'} else rendered.recycle()'
 block,n=re.subn(pattern,replace_selected,block)
 if n<1: raise SystemExit("Could not locate selected-panel rendering branches")
 block=block.replace('return ComicGallery(thumbnails, selected)','return ComicGallery(thumbnails, selected, textZooms)')
@@ -171,13 +172,16 @@ panel_anchor='''            val rtl = readingOrder.startsWith("Манга")
 panel_replacement='''            val rtl = readingOrder.startsWith("Манга")
             val readingPages = mutableListOf<Bitmap>()
             val ownedBitmaps = mutableListOf<Bitmap>()
-            images.forEach { page ->
-                detectPanels(page, rtl).forEach { panel ->
+            images.forEachIndexed { pageIndex, page ->
+                val pagePanels = if (pageIndex == 0) listOf(page) else detectPanels(page, rtl)
+                pagePanels.forEach { panel ->
                     if (panel !== page) ownedBitmaps.add(panel)
                     readingPages.add(panel)
-                    val zoomViews = detectTextZooms(ctx, panel, rtl)
-                    ownedBitmaps.addAll(zoomViews)
-                    readingPages.addAll(zoomViews)
+                    if (pageIndex > 0) {
+                        val zoomViews = detectTextZooms(ctx, panel, rtl)
+                        ownedBitmaps.addAll(zoomViews)
+                        readingPages.addAll(zoomViews)
+                    }
                 }
             }
             try {
