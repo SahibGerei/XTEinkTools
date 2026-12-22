@@ -82,6 +82,15 @@ interface SettingsViewProps {
 export function SettingsView(props: SettingsViewProps) {
   const { tool, language, files, busy } = props;
   const kind = tool.kind;
+  const previewKeepsPortraitCover =
+    props.orientation === 'Landscape' &&
+    props.keepCoverPortrait &&
+    ((kind === 'cbz' && props.comicPageIndex === 0) ||
+      (kind === 'panel' && props.panelIndex === 0));
+  const previewOutW =
+    props.orientation === 'Landscape' && !previewKeepsPortraitCover ? props.outH : props.outW;
+  const previewOutH =
+    props.orientation === 'Landscape' && !previewKeepsPortraitCover ? props.outW : props.outH;
 
   const modeOptions: { value: OutputMode; label: string }[] = [
     { value: '1-bit XTC', label: '1-bit XTC' },
@@ -130,8 +139,8 @@ export function SettingsView(props: SettingsViewProps) {
           <PreviewPanel
             kind={kind}
             language={language}
-            outW={props.orientation === 'Landscape' ? props.outH : props.outW}
-            outH={props.orientation === 'Landscape' ? props.outW : props.outH}
+            outW={previewOutW}
+            outH={previewOutH}
             hasFiles={files.length > 0}
             loading={props.previewLoading}
             previewUrl={props.previewUrl}
