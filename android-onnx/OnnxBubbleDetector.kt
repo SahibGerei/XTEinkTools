@@ -62,7 +62,7 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
             chw[2*plane+i]=(c and 255)/255f
         }
         val image=OnnxTensor.createTensor(env,FloatBuffer.wrap(chw),longArrayOf(1,3,n.toLong(),n.toLong()))
-        val originalSize=OnnxTensor.createTensor(env,LongBuffer.wrap(longArrayOf(bitmap.height.toLong(),bitmap.width.toLong())),longArrayOf(1,2))
+        val originalSize=OnnxTensor.createTensor(env,LongBuffer.wrap(longArrayOf(bitmap.width.toLong(),bitmap.height.toLong())),longArrayOf(1,2))
         val started=System.nanoTime()
         val result=try { session.run(mapOf("images" to image,"orig_target_sizes" to originalSize)) }
         finally { image.close(); originalSize.close() }
