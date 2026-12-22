@@ -43,17 +43,16 @@ class PanelDetectionEngineTest {
 
     @Test fun doesNotSplitDialogueLinesIntoSeparatePanels() {
         val c = Canvas(240, 320, 255)
-        // Dark artwork around a wide white speech balloon.
         c.art(0, 0, 240, 320, 21)
         c.rect(0, 100, 240, 220, 255)
-        // Four rows of lettering represented by separate short glyph strokes.
         val starts = listOf(20, 42, 64, 86, 108, 130)
         for (line in listOf(118, 142, 166, 190)) {
             for (dy in 0 until 5) {
                 for (x in starts) c.rect(x, line + dy, x + 7, line + dy + 1, 20)
             }
         }
-        assertEquals(1, PanelDetectionEngine.detect(c.width, c.height, c.pixels, false).size)
+        val panels = PanelDetectionEngine.detect(c.width, c.height, c.pixels, false)
+        assertEquals("Dialogue lettering was split into panels: $panels", 1, panels.size)
     }
 
     @Test fun handlesAsymmetricOnePlusTwoLayout() {
@@ -112,11 +111,14 @@ class PanelDetectionEngineTest {
 
         val panels = PanelDetectionEngine.detect(c.width, c.height, c.pixels, false)
         assertEquals(4, panels.size)
-        // The horizontal and vertical cuts must land in the deliberately empty
-        // gutters (x=116..124, y=156..164), not through the artwork.
-        assertTrue(panels.all { it.left <= 8 && it.right >= 232 || it.right <= 116 || it.left >= 124 })
-        assertTrue(panels.all { it.top <= 8 && it.bottom >= 312 || it.bottom <= 156 || it.top >= 164 })
-        assertTrue(panels.all { it.width >= 100 && it.height >= 140 })
+        // A left panel may end anywhere in the 8px vertical gutter; a right
+        // panel may start anywhere in it. The same applies to the horizontal gutter.
+        assertTrue("Vertical gutter crossed: $panels",
+            panels.all { it.right <= 124 } && panels.all { it.left >= 116 || it.right <= 124 })
+        assertTrue("Horizontal gutter crossed: $panels",
+            panels.all { it.bottom <= 164 } && panels.all { it.top >= 156 || it.bottom <= 164 })
+        assertTrue("Unexpected panel dimensions: $panels",
+            panels.all { it.width >= 100 && it.height >= 140 })
     }
 
     @Test fun darkGutterLayoutKeepsFourDistinctPanelBounds() {
@@ -131,5 +133,4 @@ class PanelDetectionEngineTest {
         assertTrue(panels[0].top < panels[2].top)
         assertTrue(panels[0].left < panels[1].left)
     }
-
 }
