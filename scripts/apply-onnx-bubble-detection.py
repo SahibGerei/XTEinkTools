@@ -164,5 +164,29 @@ if n<1: raise SystemExit("Could not locate selected-panel rendering branches")
 block=block.replace('return ComicGallery(thumbnails, selected)','return ComicGallery(thumbnails, selected, textZooms)')
 if 'textZooms.addAll(detectTextZooms(ctx, panel, readingOrder.startsWith("Манга")))' not in block: raise SystemExit("ONNX inference was not inserted into panel gallery")
 s=s[:start]+block+s[end:]
+panel_anchor='''            val rtl = readingOrder.startsWith("Манга")
+            val panels = mutableListOf<Bitmap>()
+            images.forEach { page -> panels.addAll(detectPanels(page, rtl)) }
+            writeBook(out, panels, mode, dither, "Fit / white margins", orientation, flipClockwise, keepCoverPortrait)'''
+panel_replacement='''            val rtl = readingOrder.startsWith("Манга")
+            val readingPages = mutableListOf<Bitmap>()
+            val ownedBitmaps = mutableListOf<Bitmap>()
+            images.forEach { page ->
+                detectPanels(page, rtl).forEach { panel ->
+                    if (panel !== page) ownedBitmaps.add(panel)
+                    readingPages.add(panel)
+                    val zoomViews = detectTextZooms(ctx, panel, rtl)
+                    ownedBitmaps.addAll(zoomViews)
+                    readingPages.addAll(zoomViews)
+                }
+            }
+            try {
+                writeBook(out, readingPages, mode, dither, "Fit / white margins", orientation, flipClockwise, keepCoverPortrait)
+            } finally {
+                ownedBitmaps.forEach { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
+            }'''
+if s.count(panel_anchor) != 1:
+    raise SystemExit("Expected one panel conversion block before installing automatic zoom pages")
+s=s.replace(panel_anchor,panel_replacement)
 activity.write_text(s,encoding="utf-8")
-print("Installed ONNX detector and integrated selected-panel text zooms into preview.")
+print("Installed ONNX detector, full-panel text zoom pages and visual reading order.")
