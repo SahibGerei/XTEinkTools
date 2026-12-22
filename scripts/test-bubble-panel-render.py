@@ -164,16 +164,26 @@ def panel_crops(page):
             out.append(src.crop(box))
     return out or [src]
 
-def zoom_page(panel, bubble):
-    l,t,r,b=bubble["box"]; mx=int((r-l)*.08); my=int((b-t)*.08)
-    sl=max(0,l-mx); st=max(0,t-my); sr=min(panel.width,r+mx); sb=min(panel.height,b+my)
+def zoom_geometry(panel_size, bubble):
+    panel_w, panel_h = panel_size
+    l,t,r,b = bubble["box"]
+    sl=max(0,l-int((r-l)*.08)); st=max(0,t-int((b-t)*.08))
+    sr=min(panel_w,r+int((r-l)*.08)); sb=min(panel_h,b+int((b-t)*.08))
     scale=max(1.25,min(2.4,18/max(1,bubble["rendered"])))
-    cx=(l+r)/2; cy=(t+b)/2
-    tw=(sr-sl)*scale; th=(sb-st)*scale
-    cap=min(panel.width/max(1,tw),panel.height/max(1,th),1)
-    scale*=cap; dw=(sr-sl)*scale; dh=(sb-st)*scale
-    dx=max(0,min(panel.width-dw,cx-dw/2)); dy=max(0,min(panel.height-dh,cy-dh/2))
-    dest=(int(dx),int(dy),int(dx+dw),int(dy+dh))
+    # Anchor the enlarged bubble around the text itself. Oversized overlays are
+    # intentionally clipped by the page bounds rather than silently scaled down.
+    tl,tt,tr,tb=bubble["text"]
+    cx=(tl+tr)/2; cy=(tt+tb)/2
+    dw=max(1,(sr-sl)*scale); dh=max(1,(sb-st)*scale)
+    left=cx-dw/2; top=cy-dh/2
+    return scale,(left,top,left+dw,top+dh),(sl,st,sr,sb)
+
+
+def zoom_page(panel, bubble):
+    scale,destination,source=zoom_geometry(panel.size,bubble)
+    left,top,right,bottom=destination
+    sl,st,sr,sb=source
+    dest=(int(round(left)),int(round(top)),int(round(right)),int(round(bottom)))
     # Whole panel stays visible underneath; white overlay alpha 158 matches Android renderer.
     base=panel.convert("RGBA")
     white=Image.new("RGBA",base.size,(255,255,255,158))
@@ -183,6 +193,16 @@ def zoom_page(panel, bubble):
     ImageDraw.Draw(mask).rounded_rectangle((0,0,crop.width-1,crop.height-1),radius=int(min(crop.size)*.16),fill=255)
     base.paste(crop,dest[:2],mask)
     return base.convert("RGB")
+
+
+def verify_zoom_is_not_capped_by_panel():
+    bubble={"box":(10,10,470,790),"text":(205,350,275,410),"rendered":8.0}
+    scale,destination,_=zoom_geometry((480,800),bubble)
+    actual=(destination[2]-destination[0])/(470-10+2*int((470-10)*.08))
+    assert scale>2.0 and abs(actual-scale)<0.01, (
+        f"Expected requested zoom to be preserved for oversized bubbles, got {actual:.3f}x"
+    )
+    return True
 
 def ordered(bubbles, rtl):
     pending=list(bubbles); result=[]
@@ -208,6 +228,7 @@ def verify_reading_order():
     return True
 
 assert verify_reading_order()
+assert verify_zoom_is_not_capped_by_panel()
 
 def run_archive(archive, rtl, label):
     pages=[]
@@ -226,7 +247,9 @@ def run_archive(archive, rtl, label):
             found=detect(panel)
             zooms=ordered([b for b in found if b["needs_zoom"]],rtl)[:8]
             row={"panel":panel_idx+1,"size":panel.size,"detected_bubbles":len(found),
-                 "zoom_bubbles":len(zooms),"bubble_centers":[[round((b["box"][0]+b["box"][2])/2),round((b["box"][1]+b["box"][3])/2)] for b in zooms]}
+                 "zoom_bubbles":len(zooms),
+                 "zoom_scales":[round(zoom_geometry(panel.size,b)[0],2) for b in zooms],
+                 "bubble_centers":[[round((b["text"][0]+b["text"][2])/2),round((b["text"][1]+b["text"][3])/2)] for b in zooms]}
             page_report["panels"].append(row)
             all_zoom_counts.append(len(zooms))
             stem=f"{label}-p{page_idx+1}-panel{panel_idx+1}"
