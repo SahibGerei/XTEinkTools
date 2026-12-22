@@ -5,8 +5,11 @@ const { promises: fs } = require('node:fs');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 // Use the full 7-Zip build: 7za.exe is a reduced standalone binary and does not
-// include the RAR handlers. On Windows, path7z points to 7z.exe with 7z.dll beside it.
-const { path7z } = require('7zip-bin-full');
+// include the RAR handlers. The portable build copies 7z.exe and 7z.dll to resources/7zip,
+// so startup does not depend on resolving a package from inside app.asar.
+const path7z = app.isPackaged
+  ? path.join(process.resourcesPath, '7zip', '7z.exe')
+  : require('7zip-bin-full').path7z;
 
 const execFileAsync = promisify(execFile);
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
