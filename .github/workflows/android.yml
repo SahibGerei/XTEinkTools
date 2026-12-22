@@ -132,6 +132,7 @@ jobs:
           mkdir -p app/src/main/assets/models
           cat model-parts/detector-v4-s_int8.onnx.part-* > app/src/main/assets/models/detector-v4-s_int8.onnx
           test "$(stat -c%s app/src/main/assets/models/detector-v4-s_int8.onnx)" -eq 11120765
+          test "$(git hash-object app/src/main/assets/models/detector-v4-s_int8.onnx)" = "a5a20c89732a476fb0d140e836e4e9694dd40d9f"
 
       - name: Install Android ONNX bubble detector
         run: python3 scripts/apply-onnx-bubble-detection.py
