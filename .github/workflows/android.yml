@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
+      APP_VERSION: 0.2.0-alpha
+      APP_VERSION_CODE: 3
     steps:
       - uses: actions/checkout@v5
 
@@ -131,8 +133,11 @@ jobs:
         run: |
           mkdir -p app/src/main/assets/models
           cat model-parts/detector-v4-s_int8.onnx.part-* > app/src/main/assets/models/detector-v4-s_int8.onnx
-          test "$(stat -c%s app/src/main/assets/models/detector-v4-s_int8.onnx)" -eq 11120765
-          test "$(git hash-object app/src/main/assets/models/detector-v4-s_int8.onnx)" = "a5a20c89732a476fb0d140e836e4e9694dd40d9f"
+          MODEL_SIZE="$(stat -c%s app/src/main/assets/models/detector-v4-s_int8.onnx)"
+          MODEL_SHA="$(git hash-object app/src/main/assets/models/detector-v4-s_int8.onnx)"
+          echo "Restored ONNX model: size=${MODEL_SIZE}, git-blob-sha=${MODEL_SHA}"
+          test "$MODEL_SIZE" -eq 11120765
+          test "$MODEL_SHA" = "a5a20c89732a476fb0d140e836e4e9694dd40d9f"
 
       - name: Install Android ONNX bubble detector
         run: python3 scripts/apply-onnx-bubble-detection.py
@@ -143,13 +148,17 @@ jobs:
       - name: Set release version
         run: |
           python3 - <<'PY'
+          import os
+          import re
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
-          source = source.replace("versionCode = 1", "versionCode = 3")
-          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.0-alpha"')
-          if 'versionName = "0.2.0-alpha"' not in source:
-              raise SystemExit("Failed to set app version to 0.2.0-alpha")
+          version = os.environ["APP_VERSION"]
+          version_code = os.environ["APP_VERSION_CODE"]
+          source, code_count = re.subn(r"versionCode\s*=\s*\d+", f"versionCode = {version_code}", source, count=1)
+          source, name_count = re.subn(r'versionName\s*=\s*"[^"]+"', f'versionName = "{version}"', source, count=1)
+          if code_count != 1 or name_count != 1:
+              raise SystemExit("Could not update exactly one versionCode and versionName")
           path.write_text(source)
           PY
 
@@ -205,14 +214,14 @@ jobs:
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
           cp app/build/outputs/apk/release/app-release.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-${APP_VERSION}.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-${APP_VERSION}-unsigned.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Xteink-CBZ-CBR-converter-release-unsigned
+          name: Xteink-CBZ-CBR-converter-${{ env.APP_VERSION }}-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
@@ -226,12 +235,12 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.2.0-alpha
-          name: Xteink CBZ & CBR converter v0.2.0-alpha
+          tag_name: v${{ env.APP_VERSION }}
+          name: Xteink CBZ & CBR converter v${{ env.APP_VERSION }}
           prerelease: true
           generate_release_notes: true
           body: |
-            ## Xteink CBZ & CBR converter 0.2.0-alpha
+            ## Xteink CBZ & CBR converter ${{ env.APP_VERSION }}
 
             This prerelease integrates the experimental page-type router and offline ONNX bubble/text-region detection for Xteink reading analysis.
 
@@ -248,11 +257,11 @@ jobs:
             - Skewed/polygon panel regions are currently cropped using rectangular bounds, not polygon masks.
             - CI smoke tests validate installation and compilation; model quality and inference performance still require real-device validation across the comic corpus.
 
-            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
+            **Installation:** Download `Xteink-CBZ-CBR-converter-${{ env.APP_VERSION }}.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
 
             The `-unsigned` APK is for build verification only and cannot be installed directly.
           files: |
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-${{ env.APP_VERSION }}.apk
+            release-artifact/Xteink-CBZ-CBR-converter-${{ env.APP_VERSION }}-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
