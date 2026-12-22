@@ -1,6 +1,7 @@
 import type { AppLanguage } from './types';
 
 const EN_MAP: Record<string, string> = {
+  'Я владею этими файлами или имею право конвертировать их для личного использования.': 'I own these files, or have the right to convert them for personal use.',
   'Что будем конвертировать?': 'What would you like to convert?',
   'Выберите тип исходного файла': 'Choose source file type',
   'Папка сохранения': 'Save folder',
@@ -129,6 +130,7 @@ const EN_MAP: Record<string, string> = {
 };
 
 const ZH_MAP: Record<string, string> = {
+  'Я владею этими файлами или имею право конвертировать их для личного использования.': '我拥有这些文件，或有权将其转换供个人使用。',
   'Что будем конвертировать?': '要转换什么？',
   'Выберите тип исходного файла': '选择源文件类型',
   'Папка сохранения': '保存文件夹',
