@@ -68,9 +68,9 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
         finally { image.close(); originalSize.close() }
         val elapsed=(System.nanoTime()-started)/1_000_000L
         val raw=try {
-            val labels=flatten(result.get("labels").value).map { it.toInt() }
-            val boxes=flatten(result.get("boxes").value).map { it.toFloat() }
-            val scores=flatten(result.get("scores").value).map { it.toFloat() }
+            val labels=flatten(result.get("labels").get().value).map { it.toInt() }
+            val boxes=flatten(result.get("boxes").get().value).map { it.toFloat() }
+            val scores=flatten(result.get("scores").get().value).map { it.toFloat() }
             val count=min(scores.size,min(labels.size,boxes.size/4))
             val found=ArrayList<Detection>()
             for(i in 0 until count) {
