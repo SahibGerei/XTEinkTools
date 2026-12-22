@@ -260,7 +260,7 @@ jobs:
 
             The `-unsigned` APK is for build verification only and cannot be installed directly.
           files: |
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-${{ env.APP_VERSION }}.apk
+            release-artifact/Xteink-CBZ-CBR-converter-${{ env.APP_VERSION }}-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
