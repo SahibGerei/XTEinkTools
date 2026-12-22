@@ -857,6 +857,8 @@ export function App() {
             onKeepCoverPortraitChange={setKeepCoverPortrait}
             panelOrder={panelOrder}
             onPanelOrderChange={setPanelOrder}
+            includeBubbleZooms={includeBubbleZooms}
+            onIncludeBubbleZoomsChange={setIncludeBubbleZooms}
             running={batchRunning}
             log={batchLog}
             onStart={handleStartBatch}
