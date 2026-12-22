@@ -18,6 +18,8 @@ import { SettingSelect } from './SettingSelect';
 interface SettingsViewProps {
   tool: ToolDef;
   language: AppLanguage;
+  rightsConfirmed: boolean;
+  onRightsConfirmedChange: (v: boolean) => void;
   outW: number;
   outH: number;
   files: File[];
@@ -99,7 +101,7 @@ export function SettingsView(props: SettingsViewProps) {
   ];
 
   const canConvert =
-    !busy && (files.length > 0 || (kind === 'web' && props.url.trim().startsWith('https://')));
+    !busy && props.rightsConfirmed && (files.length > 0 || (kind === 'web' && props.url.trim().startsWith('https://')));
 
   const fileSummary =
     files.length === 0
@@ -347,6 +349,16 @@ export function SettingsView(props: SettingsViewProps) {
               </span>
             )}
           </button>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={props.rightsConfirmed}
+              onChange={(e) => props.onRightsConfirmedChange(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-slate-900 focus:ring-slate-900 dark:border-slate-700 dark:bg-slate-950"
+            />
+            <span>{tr('Я владею этими файлами или имею право конвертировать их для личного использования.', language)}</span>
+          </label>
 
           {/* Primary convert CTA */}
           <button
