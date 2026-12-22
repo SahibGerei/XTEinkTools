@@ -79,7 +79,7 @@ The repository keeps the Android project source in `project-source.tar.gz`. The 
 3. Run the workflow manually, or push a commit to `main`.
 4. Download the APK and source snapshot from the completed workflow run's **Artifacts** section.
 
-The workflow builds a debug APK for testing and a release-variant APK artifact. The release-variant artifact is **unsigned** unless release signing is configured; it is intended for build verification and must be signed before normal distribution. See [RELEASING.md](RELEASING.md).
+The workflow builds a debug APK and a signed release APK when the project signing secrets are configured. Stable releases are published only when a `v*` tag is pushed. The unsigned APK is retained as a verification artifact and must not be distributed to users. See [RELEASING.md](RELEASING.md).
 
 ### Local build
 
