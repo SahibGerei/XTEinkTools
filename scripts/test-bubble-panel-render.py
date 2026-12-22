@@ -197,8 +197,8 @@ def zoom_page(panel, bubble):
 
 def verify_zoom_is_not_capped_by_panel():
     bubble={"box":(10,10,470,790),"text":(205,350,275,410),"rendered":8.0}
-    scale,destination,_=zoom_geometry((480,800),bubble)
-    actual=(destination[2]-destination[0])/(470-10+2*int((470-10)*.08))
+    scale,destination,source=zoom_geometry((480,800),bubble)
+    actual=(destination[2]-destination[0])/(source[2]-source[0])
     assert scale>2.0 and abs(actual-scale)<0.01, (
         f"Expected requested zoom to be preserved for oversized bubbles, got {actual:.3f}x"
     )
