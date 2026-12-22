@@ -14,7 +14,7 @@ dep='implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")'
 if dep not in g:
     marker='    debugImplementation("androidx.compose.ui:ui-tooling")'
     if marker not in g: raise SystemExit("Gradle dependency insertion point not found")
-    g=g.replace(marker,"    "+dep+"\\n"+marker); gradle.write_text(g,encoding="utf-8")
+    g=g.replace(marker,"    "+dep+"\n"+marker); gradle.write_text(g,encoding="utf-8")
 asset=root/"app/src/main/assets/models/detector-v4-s_int8.onnx"
 if not asset.is_file() or asset.stat().st_size<10_000_000: raise SystemExit("ONNX model asset missing or too small")
 
@@ -26,13 +26,13 @@ if old not in s: raise SystemExit("ComicGallery declaration not found")
 s=s.replace(old,new,1)
 state='    var panelThumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }'
 if state not in s: raise SystemExit("Panel thumbnail state not found")
-s=s.replace(state,state+'\\n    var bubbleThumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }',1)
+s=s.replace(state,state+'\n    var bubbleThumbnails by remember { mutableStateOf<List<Bitmap>>(emptyList()) }',1)
 clear='        panelThumbnails = emptyList()'
 if clear not in s: raise SystemExit("Panel thumbnail reset not found")
-s=s.replace(clear,clear+'\\n        bubbleThumbnails = emptyList()',1)
-assign='            panelThumbnails = gallery?.thumbnails.orEmpty()\\n            preview = gallery?.selectedPage'
+s=s.replace(clear,clear+'\n        bubbleThumbnails = emptyList()',1)
+assign='            panelThumbnails = gallery?.thumbnails.orEmpty()\n            preview = gallery?.selectedPage'
 if assign not in s: raise SystemExit("Panel gallery assignment not found")
-s=s.replace(assign,'            panelThumbnails = gallery?.thumbnails.orEmpty()\\n            bubbleThumbnails = gallery?.textZooms.orEmpty()\\n            preview = gallery?.selectedPage',1)
+s=s.replace(assign,'            panelThumbnails = gallery?.thumbnails.orEmpty()\n            bubbleThumbnails = gallery?.textZooms.orEmpty()\n            preview = gallery?.selectedPage',1)
 ui_anchor='''                                if (selected.kind == "cbz" || selected.kind == "panel") {'''
 ui='''                                if (selected.kind == "panel" && bubbleThumbnails.isNotEmpty()) {
                                     Text("Увеличение мелкого текста", style = MaterialTheme.typography.labelMedium)
