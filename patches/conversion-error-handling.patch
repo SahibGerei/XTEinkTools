@@ -89,7 +89,7 @@
  }
 @@ -726,8 +765,20 @@
  
-     fun cbz(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, scale: String, split: String, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true) {
+     fun cbz(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, scale: String, split: String, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = false) {
          val images = mutableListOf<Bitmap>()
 -        val displayName = displayName(ctx, uri).lowercase()
 -        if (displayName.endsWith(".cbr") || displayName.endsWith(".rar")) {
