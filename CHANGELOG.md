@@ -8,10 +8,15 @@ Notable changes are listed here. Versions before the first public release are de
 
 ## 0.2.0-alpha (2026-12-22)
 
-- Integrate the experimental page-type router into the Android panel-by-panel path.
+- Integrate the experimental page-type router into the Android Panel-by-Panel path.
+- Restore the verified ONNX model fragments and enforce the assembled model's expected size and Git blob checksum.
 - Add offline ONNX detection of speech bubbles, inner text regions and standalone text/SFX.
 - Pair text regions with enclosing bubbles and estimate text readability on Xteink screen profiles.
-- Keep neural bubble detection separate from panel segmentation; it does not alter panel boundaries.
+- Replace isolated bubble crops with full-panel context views: dim the panel and enlarge one selected bubble/SFX region at its original relative position.
+- Include generated context-zoom views in the actual Panel-by-Panel book output and preview gallery.
+- Sort bubbles and SFX together by visual rows, top-to-bottom, with LTR comic and RTL manga order inside each row.
+- Add JVM regression tests for staggered bubbles, mixed bubble/SFX rows, manga direction and multi-row layouts.
+- Keep neural text detection and reading order separate from panel segmentation; panel boundaries and panel reading order are unchanged.
 
 ## 0.1.1-alpha (2026-12-04)
 
