@@ -7,6 +7,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.File
 import java.lang.reflect.Array
+import java.security.MessageDigest
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import kotlin.math.max
@@ -31,11 +32,7 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
     private val session:OrtSession
 
     init {
-        if(!model.exists() || model.length()==0L) {
-            context.assets.open("models/detector-v4-s_int8.onnx").use { input ->
-                model.outputStream().use { output -> input.copyTo(output) }
-            }
-        }
+        ensureModelAvailable(context)
         val options=OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(2)
@@ -44,6 +41,37 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
         options.close()
         check(session.inputNames.containsAll(listOf("images","orig_target_sizes"))) { "Unexpected ONNX inputs" }
         check(session.outputNames.containsAll(listOf("labels","boxes","scores"))) { "Unexpected ONNX outputs" }
+    }
+
+    private fun ensureModelAvailable(context: Context) {
+        val expectedSize = 11_120_765L
+        val expectedSha256 = "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79"
+        if (model.isFile && model.length() == expectedSize && sha256(model) == expectedSha256) return
+
+        val temporary = File(context.cacheDir, "detector-v4-s_int8.onnx.tmp")
+        temporary.delete()
+        context.assets.open("models/detector-v4-s_int8.onnx").use { input ->
+            temporary.outputStream().use { output -> input.copyTo(output) }
+        }
+        check(temporary.length() == expectedSize) {
+            "ONNX model size mismatch: expected $expectedSize bytes, got ${temporary.length()}"
+        }
+        check(sha256(temporary) == expectedSha256) { "ONNX model SHA-256 mismatch" }
+        if (model.exists()) check(model.delete()) { "Could not replace invalid cached ONNX model" }
+        check(temporary.renameTo(model)) { "Could not install verified ONNX model in cache" }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     fun detect(bitmap:Bitmap,deviceWidth:Int,deviceHeight:Int,minReadableGlyphPx:Float=11f,includeFreeText:Boolean=false):PageResult {
