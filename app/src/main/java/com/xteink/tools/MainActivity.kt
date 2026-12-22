@@ -79,6 +79,11 @@ class MainActivity : ComponentActivity() {
         incomingComicUri = comicUriFromIntent(intent)
     }
 
+    override fun onDestroy() {
+        XteinkConverter.closeDetector()
+        super.onDestroy()
+    }
+
     private fun comicUriFromIntent(source: Intent?): Uri? {
         if (source == null) return null
         return when (source.action) {
@@ -953,24 +958,80 @@ private object XteinkConverter {
 
     private var onnxBubbleDetector: OnnxBubbleDetector? = null
 
-    private fun detectTextZooms(ctx: Context, panel: Bitmap): List<Bitmap> = runCatching {
+    fun closeDetector() {
+        synchronized(this) {
+            runCatching { onnxBubbleDetector?.close() }
+            onnxBubbleDetector = null
+        }
+    }
+
+    /**
+     * Build one full-panel context view for every small speech bubble / free-text region.
+     * The panel remains visible but dimmed; the selected bubble is redrawn larger around
+     * its original center so the reader never loses the panel's spatial context.
+     */
+    private fun detectTextZooms(ctx: Context, panel: Bitmap, rtl: Boolean): List<Bitmap> = runCatching {
         val detector = synchronized(this) {
             onnxBubbleDetector ?: OnnxBubbleDetector(ctx.applicationContext).also { onnxBubbleDetector = it }
         }
-        val analysis = detector.detect(panel, 480, 800, includeFreeText = true)
-        val crops = analysis.bubbles.filter { it.needsZoom }.take(6).mapNotNull { item ->
-            val r = item.textRect
-            if (r.width < 2 || r.height < 2) null else Bitmap.createBitmap(panel, r.left, r.top, r.width, r.height)
-        }.toMutableList()
-        analysis.freeText.take(2).forEach { item ->
-            val r = item.rect
-            if (r.width >= 2 && r.height >= 2) crops.add(Bitmap.createBitmap(panel, r.left, r.top, r.width, r.height))
+        val analysis = detector.detect(panel, OUT_W, OUT_H, includeFreeText = true)
+        val bubbleTargets = analysis.bubbles
+            .filter { it.needsZoom }
+            .sortedWith(compareBy<OnnxBubbleDetector.Bubble> { it.rect.top }
+                .thenBy { if (rtl) -it.rect.left else it.rect.left })
+            .map { it.rect to (18f / it.renderedGlyphHeightPx.coerceAtLeast(1f)).coerceIn(1.5f, 3.2f) }
+
+        val freeTargets = analysis.freeText
+            .filter { text ->
+                val area = max(1L, text.rect.area).toFloat()
+                analysis.bubbles.none { bubble ->
+                    val overlapW = max(0, min(bubble.rect.right, text.rect.right) - max(bubble.rect.left, text.rect.left))
+                    val overlapH = max(0, min(bubble.rect.bottom, text.rect.bottom) - max(bubble.rect.top, text.rect.top))
+                    overlapW * overlapH / area > 0.45f
+                }
+            }
+            .sortedWith(compareBy<OnnxBubbleDetector.Detection> { it.rect.top }
+                .thenBy { if (rtl) -it.rect.left else it.rect.left })
+            .map { it.rect to 2f }
+
+        (bubbleTargets + freeTargets).mapNotNull { (rect, factor) ->
+            createPanelContextZoom(panel, rect, factor)
         }
-        crops
     }.getOrDefault(emptyList())
 
+    private fun createPanelContextZoom(panel: Bitmap, sourceRect: OnnxBubbleDetector.Rect, requestedScale: Float): Bitmap? {
+        val left = sourceRect.left.coerceIn(0, panel.width - 1)
+        val top = sourceRect.top.coerceIn(0, panel.height - 1)
+        val right = sourceRect.right.coerceIn(left + 1, panel.width)
+        val bottom = sourceRect.bottom.coerceIn(top + 1, panel.height)
+        val cropRect = Rect(left, top, right, bottom)
+        val cropWidth = cropRect.width()
+        val cropHeight = cropRect.height()
+        if (cropWidth < 2 || cropHeight < 2) return null
+
+        val view = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(view)
+        canvas.drawColor(Color.WHITE)
+
+        val contextPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 88 }
+        canvas.drawBitmap(panel, null, Rect(0, 0, panel.width, panel.height), contextPaint)
+
+        val maxScale = min(panel.width.toFloat() / cropWidth, panel.height.toFloat() / cropHeight)
+        val scale = requestedScale.coerceAtMost(maxScale).coerceAtLeast(1f)
+        val dstWidth = (cropWidth * scale).toInt().coerceIn(1, panel.width)
+        val dstHeight = (cropHeight * scale).toInt().coerceIn(1, panel.height)
+        val centerX = (left + right) / 2f
+        val centerY = (top + bottom) / 2f
+        val dstLeft = (centerX - dstWidth / 2f).coerceIn(0f, (panel.width - dstWidth).toFloat()).toInt()
+        val dstTop = (centerY - dstHeight / 2f).coerceIn(0f, (panel.height - dstHeight).toFloat()).toInt()
+        val dstRect = Rect(dstLeft, dstTop, dstLeft + dstWidth, dstTop + dstHeight)
+        val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(panel, cropRect, dstRect, bubblePaint)
+        return view
+    }
+
     fun panelGallery(ctx: Context, uri: Uri, mode: String, dither: String, readingOrder: String, selectedIndex: Int, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true, onProgress: (String) -> Unit = {}): ComicGallery {
-        val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}|${orientation}|${flipClockwise}|${keepCoverPortrait}".hashCode().toUInt().toString(16)
+        val cacheKey = "${uri}|${mode}|${dither}|${readingOrder}|${orientation}|${flipClockwise}|${keepCoverPortrait}|zoom-v2".hashCode().toUInt().toString(16)
         val cacheDir = File(ctx.cacheDir, "panel-gallery-cache-$cacheKey")
         val complete = File(cacheDir, "complete")
         if (complete.exists()) {
@@ -979,7 +1040,7 @@ private object XteinkConverter {
             val page = File(cacheDir, "page-${selectedIndex.toString().padStart(5, '0')}.jpg")
             onProgress("Предпросмотр из кэша · ${thumbs.size} панелей")
             val cachedPage = if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null
-            val cachedZooms = cachedPage?.let { detectTextZooms(ctx, it) }.orEmpty()
+            val cachedZooms = cachedPage?.let { detectTextZooms(ctx, it, readingOrder.startsWith("Манга")) }.orEmpty()
             return ComicGallery(thumbs, cachedPage, cachedZooms)
         }
         cacheDir.deleteRecursively()
@@ -1018,7 +1079,7 @@ private object XteinkConverter {
                             thumbnails.add(thumb)
                             if (index == selectedIndex) {
                                 selected = rendered
-                                textZooms.addAll(detectTextZooms(ctx, panel))
+                                textZooms.addAll(detectTextZooms(ctx, panel, readingOrder.startsWith("Манга")))
                             } else rendered.recycle()
                             if (panel !== source && !panel.isRecycled) panel.recycle()
                         }
@@ -1043,7 +1104,7 @@ private object XteinkConverter {
                     thumbnails.add(thumb)
                     if (index == selectedIndex) {
                         selected = rendered
-                        textZooms.addAll(detectTextZooms(ctx, panel))
+                        textZooms.addAll(detectTextZooms(ctx, panel, readingOrder.startsWith("Манга")))
                     } else rendered.recycle()
                     if (panel !== source && !panel.isRecycled) panel.recycle()
                     index++
@@ -1202,9 +1263,22 @@ private object XteinkConverter {
             }
             require(images.isNotEmpty()) { "В архиве не найдены изображения страниц" }
             val rtl = readingOrder.startsWith("Манга")
-            val panels = mutableListOf<Bitmap>()
-            images.forEach { page -> panels.addAll(detectPanels(page, rtl)) }
-            writeBook(out, panels, mode, dither, "Fit / white margins", orientation, flipClockwise, keepCoverPortrait)
+            val readingPages = mutableListOf<Bitmap>()
+            val ownedBitmaps = mutableListOf<Bitmap>()
+            images.forEach { page ->
+                detectPanels(page, rtl).forEach { panel ->
+                    if (panel !== page) ownedBitmaps.add(panel)
+                    readingPages.add(panel)
+                    val zoomViews = detectTextZooms(ctx, panel, rtl)
+                    ownedBitmaps.addAll(zoomViews)
+                    readingPages.addAll(zoomViews)
+                }
+            }
+            try {
+                writeBook(out, readingPages, mode, dither, "Fit / white margins", orientation, flipClockwise, keepCoverPortrait)
+            } finally {
+                ownedBitmaps.forEach { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() }
+            }
         } finally {
             images.forEach { runCatching { it.recycle() } }
             temp.deleteRecursively()

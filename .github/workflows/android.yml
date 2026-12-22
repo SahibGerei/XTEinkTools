@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci, ai-studio-import ]
+    branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci ]
   workflow_dispatch:
 
 permissions:
@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   build:
+    if: github.ref_name != 'ai-studio-import' && github.ref_name != 'fix/ai-studio-panel-zoom'
     runs-on: ubuntu-latest
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
     env:
