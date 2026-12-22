@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
+      APP_VERSION: 0.2.0-alpha
+      APP_VERSION_CODE: 3
     steps:
       - uses: actions/checkout@v5
 
@@ -149,10 +151,10 @@ jobs:
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
-          source = source.replace("versionCode = 1", "versionCode = 3")
-          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.0-alpha"')
-          if 'versionName = "0.2.0-alpha"' not in source:
-              raise SystemExit("Failed to set app version to 0.2.0-alpha")
+          source = source.replace("versionCode = 1", `versionCode = ${process.env.APP_VERSION_CODE}`)
+          source = source.replace('versionName = "0.1.0-alpha"', `versionName = "${process.env.APP_VERSION}"`)
+          if `versionName = "${process.env.APP_VERSION}"` not in source:
+              raise SystemExit("Failed to set app version")
           path.write_text(source)
           PY
 
@@ -208,14 +210,14 @@ jobs:
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
           cp app/build/outputs/apk/release/app-release.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-${APP_VERSION}.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-${APP_VERSION}-unsigned.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Xteink-CBZ-CBR-converter-0.2.0-alpha-apks
+          name: Xteink-CBZ-CBR-converter-${{ env.APP_VERSION }}-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
@@ -229,12 +231,12 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.2.0-alpha
-          name: Xteink CBZ & CBR converter v0.2.0-alpha
+          tag_name: v${{ env.APP_VERSION }}
+          name: Xteink CBZ & CBR converter v${{ env.APP_VERSION }}
           prerelease: true
           generate_release_notes: true
           body: |
-            ## Xteink CBZ & CBR converter 0.2.0-alpha
+            ## Xteink CBZ & CBR converter ${{ env.APP_VERSION }}
 
             This prerelease integrates the experimental page-type router and offline ONNX bubble/text-region detection for Xteink reading analysis.
 
@@ -251,7 +253,7 @@ jobs:
             - Skewed/polygon panel regions are currently cropped using rectangular bounds, not polygon masks.
             - CI smoke tests validate installation and compilation; model quality and inference performance still require real-device validation across the comic corpus.
 
-            **Installation:** Download `Xteink-CBZ-CBR-converter-0.2.0-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
+            **Installation:** Download `Xteink-CBZ-CBR-converter-${{ env.APP_VERSION }}.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
 
             The `-unsigned` APK is for build verification only and cannot be installed directly.
           files: |
