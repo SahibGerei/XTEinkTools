@@ -914,10 +914,12 @@ function selectZoomTargets(
   rtl = false
 ): ZoomTargetSpec[] {
   const candidates: { target: ZoomTargetSpec; orderRect: BubbleRect }[] = [];
-  for (const item of analysis.bubbles.filter((b) => b.needsZoom).slice(0, 10)) {
+  const bubbleCandidates = analysis.bubbles.filter(
+    (item) => item.kind === 'bubble' && item.needsZoom
+  );
+  for (const item of bubbleCandidates.slice(0, 10)) {
     // Prefer the full speech bubble contour when it isn't overly padded by a long tail.
-    const useFullBubble =
-      item.kind === 'bubble' && rectArea(item.rect) <= rectArea(item.textRect) * 2.6;
+    const useFullBubble = rectArea(item.rect) <= rectArea(item.textRect) * 2.6;
     const rect = useFullBubble
       ? item.rect
       : padRect(item.textRect, 14, panel.width, panel.height);
@@ -925,18 +927,33 @@ function selectZoomTargets(
       orderRect: item.rect,
       target: {
         rect,
-        kind: item.kind,
+        kind: 'bubble',
         renderedPx: Math.round(item.renderedGlyphHeightPx * 10) / 10,
         medianGlyphHeightPx: item.medianGlyphHeightPx,
       },
     });
   }
-  for (const item of analysis.freeText.slice(0, 3)) {
-    candidates.push({
+
+  // Orphan inner-text detections and free-text/SFX share one limit of 3 extra views.
+  const textCandidates: { target: ZoomTargetSpec; orderRect: BubbleRect }[] = [];
+  for (const item of analysis.bubbles.filter((b) => b.kind === 'text' && b.needsZoom)) {
+    textCandidates.push({
+      orderRect: item.rect,
+      target: {
+        rect: item.rect,
+        kind: 'text',
+        renderedPx: Math.round(item.renderedGlyphHeightPx * 10) / 10,
+        medianGlyphHeightPx: item.medianGlyphHeightPx,
+      },
+    });
+  }
+  for (const item of analysis.freeText) {
+    textCandidates.push({
       orderRect: item.rect,
       target: { rect: padRect(item.rect, 10, panel.width, panel.height), kind: 'text' },
     });
   }
+  candidates.push(...sortVisualReadingOrder(textCandidates, (candidate) => candidate.orderRect, rtl).slice(0, 3));
 
   return sortVisualReadingOrder(candidates, (candidate) => candidate.orderRect, rtl)
     .slice(0, 13)
