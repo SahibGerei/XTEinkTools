@@ -109,18 +109,59 @@ export async function extractArchiveImages(file: File): Promise<HTMLCanvasElemen
 
   if (sig === 'rar') {
     const desktopBridge = window.xteinkDesktop;
-    if (!desktopBridge) throw new Error('RAR_UNSUPPORTED');
-    const extracted = await desktopBridge.extractRarArchive(await file.arrayBuffer());
-    const canvases: HTMLCanvasElement[] = [];
-    for (const entry of extracted) {
-      try {
-        canvases.push(await decodeImageBlobToCanvas(new Blob([entry.data])));
-      } catch {
-        // Ignore unsupported or damaged image entries, matching CBZ handling.
+    if (desktopBridge) {
+      const extracted = await desktopBridge.extractRarArchive(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      const canvases: HTMLCanvasElement[] = [];
+      for (const entry of extracted) {
+        try {
+          canvases.push(await decodeImageBlobToCanvas(new Blob([entry.data])));
+        } catch {
+          // Ignore unsupported or damaged image entries, matching CBZ handling.
+        }
       }
+      if (canvases.length === 0) throw new Error('NO_IMAGES_IN_ARCHIVE');
+      return canvases;
     }
-    if (canvases.length === 0) throw new Error('NO_IMAGES_IN_ARCHIVE');
-    return canvases;
+
+    try {
+      // The WebAssembly decoder runs locally in the browser; archive data is never uploaded.
+      const { unrar } = await import('unrarit');
+      const { entries } = await unrar(bytes);
+      const imageEntries = entries
+        .filter((entry) =>
+          !entry.isDirectory &&
+          !entry.name.startsWith('__MACOSX/') &&
+          isImagePath(entry.name)
+        )
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+
+      if (imageEntries.some((entry) => entry.encrypted)) {
+        throw new Error('RAR_ENCRYPTED_UNSUPPORTED');
+      }
+
+      const canvases: HTMLCanvasElement[] = [];
+      for (const entry of imageEntries) {
+        try {
+          canvases.push(await decodeImageBlobToCanvas(await entry.blob()));
+        } catch (error) {
+          if (error instanceof Error && /encrypt/i.test(error.message)) {
+            throw new Error('RAR_ENCRYPTED_UNSUPPORTED');
+          }
+          // Ignore unsupported or damaged image entries, matching CBZ handling.
+        }
+      }
+      if (canvases.length === 0) throw new Error('NO_IMAGES_IN_ARCHIVE');
+      return canvases;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/multi-volume RAR archives are not supported/i.test(message)) {
+        throw new Error('RAR_MULTIVOLUME_UNSUPPORTED');
+      }
+      if (/encrypted RAR|encrypted entries are not supported/i.test(message)) {
+        throw new Error('RAR_ENCRYPTED_UNSUPPORTED');
+      }
+      throw error;
+    }
   }
   if (sig !== 'zip') {
     throw new Error('INVALID_ARCHIVE');
