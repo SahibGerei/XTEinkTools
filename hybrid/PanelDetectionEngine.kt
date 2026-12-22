@@ -205,20 +205,25 @@ internal object PanelDetectionEngine {
 
         var best: Split? = null
         for (cluster in clusters) {
-            val center = cluster.map { (it.start + it.end) / 2 }.average().toInt()
-            val localCenter = center - axisStart
-            if (localCenter < minChild || axisSize - localCenter < minChild) continue
             val support = cluster.maxOf { it.score }
             val sources = cluster.fold(0) { acc, c -> acc or c.source }
-            // SoftSplit is a fallback: it must agree with at least one stronger method.
+            // SOFT reuses the XY projection profile and STRIP is only an aspect-ratio
+            // modifier; neither is an independent detector vote.
             if ((sources and SOFT) != 0 && (sources and (XY or CC or DARK)) == 0) continue
-            val agreement = Integer.bitCount(sources)
-            val confidence = (support + (agreement - 1).coerceAtLeast(0) * 0.09f)
-                .coerceAtMost(0.99f)
-            if (confidence < 0.70f) continue
             val start = cluster.minOf { it.start }
             val end = cluster.maxOf { it.end }
             val candidateCenter = (start + end) / 2
+            val localCenter = candidateCenter - axisStart
+            if (localCenter < minChild || axisSize - localCenter < minChild) continue
+            // On dark-background pages DARK and XY inspect the same pixels. Count
+            // them as one evidence family rather than two independent votes.
+            val projectionVote = (sources and XY) != 0
+            val componentVote = (sources and CC) != 0
+            val darkVote = (sources and DARK) != 0 && !(background <= 28 && projectionVote)
+            val agreement = listOf(projectionVote, componentVote, darkVote).count { it }
+            val confidence = (support + (agreement - 1).coerceAtLeast(0) * 0.09f)
+                .coerceAtMost(0.99f)
+            if (confidence < 0.70f) continue
             // A blank line between text rows is not a panel gutter. Reject cuts
             // that separate repeated, glyph-like rows on opposite sides.
             if (cutsThroughText(gray, w, region, horizontal, candidateCenter, background)) continue
@@ -292,7 +297,7 @@ internal object PanelDetectionEngine {
                 }
                 return groups >= 1
             }
-            return hasLine(from, cut) || hasLine(cut, to)
+            return hasLine(from, cut) && hasLine(cut, to)
         }
 
         // For a vertical cut, look for multiple horizontal lettering rows with
@@ -318,7 +323,7 @@ internal object PanelDetectionEngine {
                         inRun = false
                     }
                 }
-                if (inRun && length in 1..max(24, region.width / 32)) runs++
+                if (inRun && length in 1..max(10, region.width / 60)) runs++
                 return runs
             }
             leftRuns = countRuns(left, cut)
@@ -395,8 +400,7 @@ internal object PanelDetectionEngine {
             }
             val spanA = maxA - minA + 1
             val spanC = maxC - minC + 1
-            val corridor = if (horizontal) spanA >= aw * 0.62f && spanC <= cw * 0.12f
-                else spanC >= cw * 0.62f && spanA <= aw * 0.12f
+            val corridor = spanC >= cw * 0.62f && spanA <= aw * 0.12f
             if (corridor && area >= max(4, (spanA * spanC * 0.20f).toInt())) {
                 val start = axisStart + minA * scale
                 val end = min(axisEnd, axisStart + (maxA + 1) * scale)
