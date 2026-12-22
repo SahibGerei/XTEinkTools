@@ -30,7 +30,7 @@
 @@ -493,7 +496,12 @@
                                              withContext(Dispatchers.IO) { saveConverted(activity, batchOutputFolder!!, tool, listOf(uri), mode, dither, scale, split, panelOrder, orientation, flipClockwise, keepCoverPortrait, fps, url, 1f, 0f, 0f) }
                                          }
-                                         if (result.isSuccess) { ok++; batchLog = batchLog + "✓ $name" }
+                                         if (result.isSuccess) { ok++; batchLog = batchLog + "✓ ${result.getOrNull() ?: name}" }
 -                                        else { failed++; batchLog = batchLog + "✕ $name: ${result.exceptionOrNull()?.message ?: "ошибка"}" }
 +                                        else {
 +                                            failed++
