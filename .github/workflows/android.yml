@@ -211,11 +211,11 @@ jobs:
             release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha-unsigned.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: Xteink-CBZ-CBR-converter-release-unsigned
+          name: Xteink-CBZ-CBR-converter-0.2.0-alpha-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
@@ -251,11 +251,11 @@ jobs:
             - Skewed/polygon panel regions are currently cropped using rectangular bounds, not polygon masks.
             - CI smoke tests validate installation and compilation; model quality and inference performance still require real-device validation across the comic corpus.
 
-            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
+            **Installation:** Download `Xteink-CBZ-CBR-converter-0.2.0-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
 
             The `-unsigned` APK is for build verification only and cannot be installed directly.
           files: |
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
