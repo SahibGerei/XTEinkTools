@@ -148,12 +148,15 @@ jobs:
       - name: Set release version
         run: |
           python3 - <<'PY'
+          import os
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
-          source = source.replace("versionCode = 1", `versionCode = ${process.env.APP_VERSION_CODE}`)
-          source = source.replace('versionName = "0.1.0-alpha"', `versionName = "${process.env.APP_VERSION}"`)
-          if `versionName = "${process.env.APP_VERSION}"` not in source:
+          version = os.environ["APP_VERSION"]
+          version_code = os.environ["APP_VERSION_CODE"]
+          source = source.replace("versionCode = 1", f"versionCode = {version_code}")
+          source = source.replace('versionName = "0.1.0-alpha"', f'versionName = "{version}"')
+          if f'versionName = "{version}"' not in source:
               raise SystemExit("Failed to set app version")
           path.write_text(source)
           PY
