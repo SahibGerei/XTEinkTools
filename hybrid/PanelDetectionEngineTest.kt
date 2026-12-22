@@ -52,6 +52,7 @@ class PanelDetectionEngineTest {
             }
         }
         val panels = PanelDetectionEngine.detect(c.width, c.height, c.pixels, false)
+        println("DIALOGUE_TEST_PANELS=${panels.joinToString { "[${it.left},${it.top},${it.right},${it.bottom}]" }}")
         assertEquals("Dialogue lettering was split into panels: $panels", 1, panels.size)
     }
 
