@@ -345,11 +345,13 @@ export async function renderPagePreviewPair(
   forceFit: boolean
 ): Promise<{ previewUrl: string; originalUrl: string }> {
   const orientation = index === 0 && opts.keepCoverPortrait ? 'Portrait' : opts.orientation;
+  const previewW = orientation === 'Landscape' ? opts.outH : opts.outW;
+  const previewH = orientation === 'Landscape' ? opts.outW : opts.outH;
   const scale = forceFit ? 'Fit / white margins' : opts.scale;
   const origCanvas = renderOriginalCanvas(
     page,
-    opts.outW,
-    opts.outH,
+    previewW,
+    previewH,
     scale,
     1,
     0,
@@ -359,8 +361,8 @@ export async function renderPagePreviewPair(
   );
   const rendered = await renderPreviewCanvasAsync(
     page,
-    opts.outW,
-    opts.outH,
+    previewW,
+    previewH,
     opts.mode,
     opts.dither,
     scale,
@@ -382,7 +384,9 @@ export function renderLightThumbnail(
   opts: ConversionOptions
 ): string {
   const orientation = index === 0 && opts.keepCoverPortrait ? 'Portrait' : opts.orientation;
-  return createLightThumbnailDataUrl(page, orientation, opts.flipClockwise);
+  const width = orientation === 'Landscape' ? 120 : 72;
+  const height = orientation === 'Landscape' ? 72 : 120;
+  return createLightThumbnailDataUrl(page, orientation, opts.flipClockwise, width, height);
 }
 
 export async function detectPanelBubbles(
@@ -429,19 +433,15 @@ export async function buildSinglePreview(
   const panX = kind === 'image' ? opts.imagePanX : 0;
   const panY = kind === 'image' ? opts.imagePanY : 0;
 
-  const origCanvas = renderOriginalCanvas(source, opts.outW, opts.outH, scale, zoom, panX, panY, 'Portrait', true);
+  const orientation = opts.orientation;
+  const previewW = orientation === 'Landscape' ? opts.outH : opts.outW;
+  const previewH = orientation === 'Landscape' ? opts.outW : opts.outH;
+  const origCanvas = renderOriginalCanvas(
+    source, previewW, previewH, scale, zoom, panX, panY, orientation, opts.flipClockwise
+  );
   const rendered = await renderPreviewCanvasAsync(
-    source,
-    opts.outW,
-    opts.outH,
-    opts.mode,
-    opts.dither,
-    scale,
-    zoom,
-    panX,
-    panY,
-    'Portrait',
-    true
+    source, previewW, previewH, opts.mode, opts.dither, scale, zoom, panX, panY,
+    orientation, opts.flipClockwise
   );
   return {
     previewUrl: rendered.toDataURL('image/png'),
