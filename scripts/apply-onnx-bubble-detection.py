@@ -82,7 +82,8 @@ helper='''    private var onnxBubbleDetector: OnnxBubbleDetector? = null
         data class ZoomTarget(val rect: OnnxBubbleDetector.Rect, val scale: Float)
 
         val bubbleTargets = analysis.bubbles
-            .filter { it.needsZoom }
+            .filter { it.kind == "bubble" && it.needsZoom }
+            .take(10)
             .map { ZoomTarget(it.rect, (18f / it.renderedGlyphHeightPx.coerceAtLeast(1f)).coerceIn(1.5f, 3.2f)) }
 
         val freeTargets = analysis.freeText
@@ -91,13 +92,28 @@ helper='''    private var onnxBubbleDetector: OnnxBubbleDetector? = null
                 analysis.bubbles.none { bubble ->
                     val overlapW = max(0, min(bubble.rect.right, text.rect.right) - max(bubble.rect.left, text.rect.left))
                     val overlapH = max(0, min(bubble.rect.bottom, text.rect.bottom) - max(bubble.rect.top, text.rect.top))
-                    overlapW * overlapH / area > 0.45f
+                    overlapW * overlapH / area > 0.30f
                 }
             }
             .map { ZoomTarget(it.rect, 2f) }
 
+        val orphanTextTargets = analysis.bubbles
+            .filter { it.kind == "text" && it.needsZoom }
+            .map { ZoomTarget(it.rect, (18f / it.renderedGlyphHeightPx.coerceAtLeast(1f)).coerceIn(1.5f, 3.2f)) }
+
+        val textTargets = VisualReadingOrder.sort(
+            orphanTextTargets + freeTargets,
+            { target ->
+                ReadingOrderRect(
+                    target.rect.left, target.rect.top,
+                    target.rect.right, target.rect.bottom
+                )
+            },
+            rtl
+        ).take(3)
+
         val orderedTargets = VisualReadingOrder.sort(
-            bubbleTargets + freeTargets,
+            bubbleTargets + textTargets,
             { target ->
                 ReadingOrderRect(
                     target.rect.left, target.rect.top,
@@ -106,7 +122,7 @@ helper='''    private var onnxBubbleDetector: OnnxBubbleDetector? = null
             },
             rtl
         )
-        orderedTargets.mapNotNull { target ->
+        orderedTargets.take(13).mapNotNull { target ->
             createPanelContextZoom(panel, target.rect, target.scale)
         }
     }.getOrDefault(emptyList())
