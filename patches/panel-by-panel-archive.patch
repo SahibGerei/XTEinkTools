@@ -120,7 +120,40 @@
 +            val rtl = readingOrder.startsWith("Манга")
 +            val panels = mutableListOf<Bitmap>()
 +            images.forEach { page -> panels.addAll(detectPanels(page, rtl)) }
-+            writeBook(out, panels, mode, dither, "Fit / white margins")
++            val detector = OnnxBubbleDetector(ctx)
++            val outputFrames = mutableListOf<Bitmap>()
++            val zoomFrames = mutableListOf<Bitmap>()
++            try {
++                panels.forEach { panel ->
++                    outputFrames.add(panel)
++                    val analysis = detector.detect(panel, 480, 800, minReadableGlyphPx = 11f)
++                    val orderedBubbles = analysis.bubbles
++                        .filter { it.needsZoom }
++                        .sortedWith(compareBy<OnnxBubbleDetector.Bubble> { it.rect.top }
++                            .thenBy { if (rtl) -it.rect.left else it.rect.left })
++                    orderedBubbles.take(8).forEach { bubble ->
++                        // Repeat the panel area around the whole bubble, preserving nearby artwork.
++                        val rect = bubble.rect
++                        val marginX = (rect.width * 0.18f).toInt()
++                        val marginY = (rect.height * 0.22f).toInt()
++                        val left = (rect.left - marginX).coerceAtLeast(0)
++                        val top = (rect.top - marginY).coerceAtLeast(0)
++                        val right = (rect.right + marginX).coerceAtMost(panel.width)
++                        val bottom = (rect.bottom + marginY).coerceAtMost(panel.height)
++                        if (right - left >= 2 && bottom - top >= 2) {
++                            Bitmap.createBitmap(panel, left, top, right - left, bottom - top).also {
++                                zoomFrames.add(it)
++                                outputFrames.add(it)
++                            }
++                        }
++                    }
++                }
++                // Persist original panels and their readable-text repeats as consecutive book pages.
++                writeBook(out, outputFrames, mode, dither, "Fit / white margins")
++            } finally {
++                detector.close()
++                zoomFrames.forEach { if (!it.isRecycled) it.recycle() }
++            }
 +        } finally {
 +            images.forEach { runCatching { it.recycle() } }
 +            temp.deleteRecursively()
