@@ -67,12 +67,17 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true
-    }
-  }
+    },
+    "executableName": "XteinkTools",
+    "icon": "build/icon.ico"
+  },
+  "author": "SahibGerei",
+  "description": "Desktop edition of XTEink Tools for Windows."
 }
