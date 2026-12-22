@@ -6,6 +6,16 @@ Notable changes are listed here. Versions before the first public release are de
 
 - Future changes will be listed here.
 
+## 0.2.1-alpha (2026-12-22)
+
+- Align offline ONNX bubble-detection thresholds across Android, Windows and Web: model confidence 0.30, bubble confidence 0.35, minimum detection size 12 px, text-to-bubble overlap 0.30 and NMS IoU 0.55.
+- Limit Panel-by-Panel text enlargement to 10 speech bubbles plus 3 separate text/SFX regions per panel (13 total maximum).
+- Preserve panel aspect ratio during Android ONNX preprocessing using white letterboxing and map detections back to source coordinates.
+- Keep the first page as a complete, unsegmented cover while applying the selected portrait or landscape orientation by default.
+- Improve Web bubble recall, preserve source aspect ratio and support local browser-side RAR/CBR extraction.
+- Align Windows bubble detection with Web and update the Windows portable package version.
+- Document standard CBZ/CBR conversion, Panel-by-Panel segmentation and automatic bubble/text enlargement in the platform READMEs.
+
 ## 0.2.0-alpha (2026-12-22)
 
 - Integrate the experimental page-type router into the Android Panel-by-Panel path.
