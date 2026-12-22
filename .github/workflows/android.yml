@@ -128,25 +128,6 @@ jobs:
       - name: Install Android ONNX bubble detector
         run: python3 scripts/apply-onnx-bubble-detection.py
 
-      - name: Checkout real comic and manga test corpus
-        uses: actions/checkout@v5
-        with:
-          repository: SahibGerei/XTEinkTools-test-data
-          ref: main
-          path: test-data-corpus
-          fetch-depth: 1
-          sparse-checkout: |
-            public/samples/M7_Bleach_Ch278_05.png
-            public/samples/M7_Bleach_Ch278_08.png
-            public/samples/M7_Bleach_Ch278_11.png
-            public/samples/M7_Bleach_Ch278_13.png
-            public/samples/M7_Bleach_Ch278_17.png
-            public/samples/1493356440_0.27364200.webp
-            public/samples/1572211395_0.93485700.webp
-            public/samples/1572725508_0.87927700.webp
-            public/samples/1684348777_0.99696600.webp
-          sparse-checkout-cone-mode: false
-
       - name: Test ONNX bubble detection and full-panel zoom on real CBZ pages
         run: |
           python3 -m pip install --disable-pip-version-check numpy pillow onnxruntime
