@@ -1,137 +1,51 @@
-# Xteink CBZ & CBR converter
+# XTEink Tools
 
-**Languages:** [Русский](README.ru.md) | English | [简体中文](README.zh-CN.md)
+Client-side React + TypeScript web application for preparing comics, PDFs, images, and videos for XTEink e-ink readers (`X3`, `X4`, and `X4 Pro`), rewritten from the original Android app (`SahibGerei/XTEinkTools`).
 
-[![Android build](https://github.com/SahibGerei/XTEinkTools/actions/workflows/android-ai-studio.yml/badge.svg)](https://github.com/SahibGerei/XTEinkTools/actions/workflows/android-ai-studio.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](LICENSE)
-
-An independent Android app for preparing comic archives for **Xteink e-readers**. It converts CBZ/CBR comics into device-ready XTC/XTCH files and includes page preview, panel-by-panel reading, text/bubble analysis and batch conversion.
-
-> This is an independent community project. It is not affiliated with, endorsed by, or an official application of Xteink.
+All file processing runs locally in the browser—no files are uploaded to a server.
 
 ## Features
 
-- **CBZ and CBR:** open comic archives through the app, Android file picker or supported Android share/open intents.
-- **XTC and XTCH output:** create files for compatible Xteink readers.
-- **Device profiles:**
-  - Xteink X3 — 528 × 792
-  - Xteink X4 — 480 × 800
-  - Xteink X4 Pro — 480 × 800
-- **Page preview:** inspect comic pages and adjust the view before conversion.
-- **Panel-by-Panel:** detect page panels and arrange them in comic (LTR) or manga (RTL) reading order.
-- **Automatic bubble/text enlargement:** detect speech bubbles and text areas within panels and add contextual full-panel zoom views to the reading sequence. The original panel remains visible as a dimmed background; the app does not OCR or transcribe dialogue.
-- **Orientation controls:** portrait or landscape output, optional rotation and portrait-cover handling.
-- **Batch conversion:** process multiple comic archives in one task.
-- **Offline detection:** the bubble/text detector runs on-device using the bundled ONNX model; no model download is required at runtime.
-- **App preferences:** Russian, English and Simplified Chinese interface, with theme options.
+- **Device Profiles**: `X3` (528×792), `X4` (480×800), and `X4 Pro` (480×800).
+- **Conversion Tools**:
+  - **CBZ / ZIP**: Extract and convert comic archives with spread splitting (`Off`, `RTL`, `LTR`, `Manhwa strip`).
+  - **Panel by Panel**: Automated page-type routing and multi-engine manga/comic panel segmentation (`PanelPageTypeRouter` port) with optional offline ONNX speech-bubble / text zoom detection via Web Worker.
+  - **PDF**: Render PDF pages via `pdfjs-dist` with orientation, scaling, dithering, and output format controls.
+  - **Images**: Convert single or multiple images to `XTC`, `XTCH`, or 1-bit `BMP`.
+  - **Video**: Extract frames from local videos at a configurable FPS into `XTC` / `XTCH`.
+  - **XTC → XTCZ Compression**: Pure TypeScript LZ4 block compressor (`XTZ4` container).
+  - **Web URL**: UI shell preserved (see browser limitations below).
+- **Output Encoders & Dithering**:
+  - `XTG` (1-bit) and `XTH` (2-bit) vertical column-reversed bitplanes with MD5 hashes.
+  - `XTC` / `XTCH` book containers and 1-bit `BMP`.
+  - Stucki, Atkinson, Floyd-Steinberg, and None dithering modes.
+- **Batch Conversion**: Multi-file and folder (`webkitdirectory`) CBZ/CBR queue with live progress log and graceful stop-after-current-file control.
+- **File Saving**: Uses the File System Access API (`showDirectoryPicker` creating an `XTEink` subfolder) when supported, with automatic browser download fallback.
+- **Localization & Theme**: Russian (`ru`), English (`en`), and Chinese (`zh`) UI with `System`, `Light`, and `Dark` theme modes persisted in `localStorage`.
 
-Detection is image-based. Unusual gutters, overlapping artwork, borderless panels and complex page layouts can affect the result. Review the preview and test output on the target reader before converting a large collection.
+## Offline ONNX Bubble / Text Zoom Model
 
-## Download and installation
+The bubble detector Web Worker (`src/lib/bubbleDetector.worker.ts`) uses `onnxruntime-web/wasm` and ships with:
 
-Open the [GitHub Actions](https://github.com/SahibGerei/XTEinkTools/actions/workflows/android-ai-studio.yml) page and select a successful **Android AI Studio branch** run. Download an APK from its **Artifacts** section:
+- `public/ort/ort-wasm-simd-threaded.wasm`
+- `public/models/detector-v4-s_int8.onnx` (from `ogkalu/comic-text-and-bubble-detector`)
 
-- **XTEinkTools-debug-apk** — debug build for testing.
-- **XTEinkTools-release-unsigned-apk** — unsigned release-variant build for verification; it is not signed for normal distribution.
+All bubble and text zoom detection runs offline in the browser.
 
-A signed APK is not currently published by this workflow. See [RELEASING.md](RELEASING.md) for the current release process and limitations.
+## Browser Limitations
 
-**Compatibility:** Android 8.0 (API 26) or newer. The app is designed for Xteink e-readers; verify output on your exact reader model and firmware.
+- **RAR / CBR archives**: Pure-browser RAR extraction is not bundled. RAR/CBR files are detected by signature and prompt the user to repack as CBZ/ZIP.
+- **Web URL capture**: Direct fetching and screenshotting of arbitrary HTTPS URLs is restricted by browser CORS policies.
 
-## How to use
-
-### Convert a comic
-
-1. Open the app and choose the required conversion workflow.
-2. Select a `.cbz` or `.cbr` archive.
-3. Review the page preview and available layout settings.
-4. Select the output format and device profile.
-5. Start conversion. Review the generated XTC/XTCH file on your reader.
-
-### Panel-by-Panel
-
-Panel-by-Panel separates detected comic panels into reading frames. Choose the direction that matches the source:
-
-- **LTR** — left to right, commonly used for western comics.
-- **RTL** — right to left, commonly used for Japanese manga.
-
-When text/bubble detection is available, contextual zoom views are generated as part of the Panel-by-Panel sequence. These views retain the full panel as context rather than exporting isolated bubble crops as separate pages.
-
-### Batch conversion
-
-Select multiple CBZ/CBR files or a folder, configure the output format and conversion settings, then start the batch task. Check the resulting files and their reading order before transferring them to the reader.
-
-## Building from source
-
-This branch contains the native Android Studio project directly; it does not use the legacy `project-source.tar.gz` plus patch workflow.
-
-### Requirements
-
-- JDK 21 (the CI workflow uses Eclipse Temurin 21).
-- Android SDK Platform 36.
-- Android SDK Build-Tools 36.0.0.
-- Gradle 8.13.
-
-### Local build
-
-From the repository root:
+## Development
 
 ```bash
-gradle --no-daemon :app:testDebugUnitTest
-gradle --no-daemon :app:assembleDebug :app:assembleRelease
+npm install
+npm run dev
+npm run lint
+npm run build
 ```
-
-The app uses Android Gradle configuration in `app/build.gradle.kts`. The bundled bubble/text model is located at `app/src/main/assets/models/detector-v4-s_int8.onnx`.
-
-### GitHub Actions
-
-The **Android AI Studio branch** workflow runs on pushes to its configured development branches and can also be started manually from the Actions page. It:
-
-1. Checks out the native Android project.
-2. Sets up JDK 21 and Android SDK Platform 36 / Build-Tools 36.0.0.
-3. Verifies the bundled ONNX model's expected size and SHA-256.
-4. Runs unit tests.
-5. Builds debug and release-variant APKs and uploads them as workflow artifacts.
-
-The release-variant APK produced by the current workflow is **unsigned**. CI success confirms that the configured tests and builds pass; it does not replace testing the generated file on a physical Xteink device.
-
-## Project structure
-
-- `app/src/main/` — Android application source and resources.
-- `app/src/main/assets/models/` — bundled ONNX bubble/text detector.
-- `app/src/test/` — unit and smoke tests.
-- `.github/workflows/android-ai-studio.yml` — native Android CI workflow.
-- `RELEASING.md` — build artifact, signing and release notes.
-- `CHANGELOG.md` — notable project changes.
-
-## Acknowledgements
-
-This Android project builds on the original work by **[srokl](https://github.com/srokl)**:
-
-- **[cbz2xtc](https://github.com/srokl/cbz2xtc)** — the original XTC/XTCH conversion project and the foundation for this port.
-
-A sincere thank-you to srokl for creating and sharing the original project. This Android adaptation retains attribution to the upstream work.
-
-The original project is distributed under the MIT License. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
-## Contributing
-
-Bug reports, reproducible examples and pull requests are welcome. When reporting a problem, include:
-
-- reader model and firmware, if relevant;
-- Android version and app version;
-- input archive type (CBZ or CBR);
-- selected output format and conversion options;
-- a short description of the expected and actual result.
-
-Please do not upload copyrighted comic archives. A small self-created test archive or a description of the page layout is usually enough.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-The upstream conversion code is provided under the MIT License by its original author. This repository includes and adapts that work; preserve the copyright and license notices when redistributing. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
----
-
-*Русский интерфейс приложения доступен в настройках.*
+See [LICENSE](LICENSE) and [NOTICE](NOTICE).
