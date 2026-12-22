@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(".")
-CORPUS = ROOT / "test-data-corpus" / "public" / "samples"
+CORPUS = ROOT / "ci-test-data"
 MODEL = ROOT / "app" / "src" / "main" / "assets" / "models" / "detector-v4-s_int8.onnx"
 OUT = ROOT / "bubble-visual-test"
 OUT.mkdir(exist_ok=True)
