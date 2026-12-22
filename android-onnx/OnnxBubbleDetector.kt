@@ -49,10 +49,21 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
     fun detect(bitmap:Bitmap,deviceWidth:Int,deviceHeight:Int,minReadableGlyphPx:Float=11f,includeFreeText:Boolean=false):PageResult {
         require(deviceWidth>0 && deviceHeight>0)
         val n=640
-        val scaled=Bitmap.createScaledBitmap(bitmap,n,n,true)
+        // Match the Web/Windows detector preprocessing: preserve aspect ratio and letterbox.
+        val scale=min(n.toFloat()/bitmap.width,n.toFloat()/bitmap.height)
+        val targetW=max(1,(bitmap.width*scale).toInt())
+        val targetH=max(1,(bitmap.height*scale).toInt())
+        val padX=(n-targetW)/2f
+        val padY=(n-targetH)/2f
+        val modelBitmap=Bitmap.createBitmap(n,n,Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(modelBitmap).apply {
+            drawColor(android.graphics.Color.WHITE)
+            val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+            drawBitmap(bitmap,null,android.graphics.RectF(padX,padY,padX+targetW,padY+targetH),paint)
+        }
         val pixels=IntArray(n*n)
-        scaled.getPixels(pixels,0,n,0,0,n,n)
-        if(scaled!==bitmap && !scaled.isRecycled) scaled.recycle()
+        modelBitmap.getPixels(pixels,0,n,0,0,n,n)
+        modelBitmap.recycle()
         val plane=n*n
         val chw=FloatArray(plane*3)
         for(i in pixels.indices) {
@@ -62,7 +73,7 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
             chw[2*plane+i]=(c and 255)/255f
         }
         val image=OnnxTensor.createTensor(env,FloatBuffer.wrap(chw),longArrayOf(1,3,n.toLong(),n.toLong()))
-        val originalSize=OnnxTensor.createTensor(env,LongBuffer.wrap(longArrayOf(bitmap.width.toLong(),bitmap.height.toLong())),longArrayOf(1,2))
+        val originalSize=OnnxTensor.createTensor(env,LongBuffer.wrap(longArrayOf(n.toLong(),n.toLong())),longArrayOf(1,2))
         val started=System.nanoTime()
         val result=try { session.run(mapOf("images" to image,"orig_target_sizes" to originalSize)) }
         finally { image.close(); originalSize.close() }
@@ -75,7 +86,10 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
             val found=ArrayList<Detection>()
             for(i in 0 until count) {
                 if(scores[i]<0.30f || labels[i] !in 0..2) continue
-                val r=clamp(Rect(boxes[i*4].toInt(),boxes[i*4+1].toInt(),boxes[i*4+2].toInt(),boxes[i*4+3].toInt()),bitmap.width,bitmap.height)
+                val r=clamp(Rect(
+                    ((boxes[i*4]-padX)/scale).toInt(),((boxes[i*4+1]-padY)/scale).toInt(),
+                    ((boxes[i*4+2]-padX)/scale).toInt(),((boxes[i*4+3]-padY)/scale).toInt()
+                ),bitmap.width,bitmap.height)
                 if(r.width>=12 && r.height>=12) found.add(Detection(labels[i],scores[i],r))
             }
             suppress(found)
