@@ -4,7 +4,9 @@ const os = require('node:os');
 const { promises: fs } = require('node:fs');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { path7za } = require('7zip-bin');
+// Use the full 7-Zip build: 7za.exe is a reduced standalone binary and does not
+// include the RAR handlers. On Windows, path7z points to 7z.exe with 7z.dll beside it.
+const { path7z } = require('7zip-bin-full');
 
 const execFileAsync = promisify(execFile);
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -89,7 +91,7 @@ ipcMain.handle('archive:extract-rar', async (_event, archiveData) => {
   await fs.mkdir(outputDir);
   try {
     await fs.writeFile(archivePath, bytes);
-    await execFileAsync(path7za, ['x', archivePath, '-o' + outputDir, '-y', '-bd', '-bso0', '-bsp0'], {
+    await execFileAsync(path7z, ['x', archivePath, '-o' + outputDir, '-y', '-bd', '-bso0', '-bsp0'], {
       windowsHide: true, timeout: 180000, maxBuffer: 16 * 1024 * 1024
     });
     const files = await listImages(outputDir);
