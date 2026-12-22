@@ -74,14 +74,14 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
             val count=min(scores.size,min(labels.size,boxes.size/4))
             val found=ArrayList<Detection>()
             for(i in 0 until count) {
-                if(scores[i]<0.35f || labels[i] !in 0..2) continue
+                if(scores[i]<0.30f || labels[i] !in 0..2) continue
                 val r=clamp(Rect(boxes[i*4].toInt(),boxes[i*4+1].toInt(),boxes[i*4+2].toInt(),boxes[i*4+3].toInt()),bitmap.width,bitmap.height)
-                if(r.width>=16 && r.height>=16) found.add(Detection(labels[i],scores[i],r))
+                if(r.width>=12 && r.height>=12) found.add(Detection(labels[i],scores[i],r))
             }
             suppress(found)
         } finally { result.close() }
 
-        val bubbles=raw.filter { it.classId==0 && it.score>=0.45f }
+        val bubbles=raw.filter { it.classId==0 && it.score>=0.35f }
         val text=raw.filter { it.classId==1 }
         val free=raw.filter { it.classId==2 && it.score>=0.55f }
         // Each inner text box is assigned to only its best-overlap speech bubble.
@@ -89,13 +89,13 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
         text.forEach { t ->
             val owner=bubbles.mapIndexedNotNull { i,b ->
                 val overlap=intersection(t.rect,b.rect)/max(1L,t.rect.area).toFloat()
-                if(overlap>=0.45f) i to overlap else null
+                if(overlap>=0.30f) i to overlap else null
             }.maxByOrNull { it.second }?.first
             if(owner!=null) assigned.getOrPut(owner){ mutableListOf() }.add(t)
         }
         val foundBubbles=bubbles.mapIndexedNotNull { i,b ->
             val inner=assigned[i].orEmpty()
-            if(inner.isEmpty() && b.score<0.78f) return@mapIndexedNotNull null
+            if(inner.isEmpty() && b.score<0.60f) return@mapIndexedNotNull null
             val tr=if(inner.isEmpty()) b.rect else clamp(Rect(
                 inner.minOf{it.rect.left}-10,inner.minOf{it.rect.top}-10,
                 inner.maxOf{it.rect.right}+10,inner.maxOf{it.rect.bottom}+10
@@ -104,7 +104,7 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
             }
             makeBubble(bitmap,b.rect,tr,b.score,"bubble",deviceWidth,deviceHeight,minReadableGlyphPx)
         }
-        val orphan=text.filter { t -> assigned.values.none { list -> list.any { it===t } } && t.score>=0.60f }
+        val orphan=text.filter { t -> assigned.values.none { list -> list.any { it===t } } && t.score>=0.55f }
             .map { t ->
                 val r=clamp(Rect(t.rect.left-14,t.rect.top-14,t.rect.right+14,t.rect.bottom+14),bitmap.width,bitmap.height)
                 makeBubble(bitmap,r,t.rect,t.score,"text",deviceWidth,deviceHeight,minReadableGlyphPx)
