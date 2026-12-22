@@ -99,6 +99,9 @@ rep('''            } else {
                                     }
                                     require(inputs.isNotEmpty()) { "В выбранном источнике не найдено CBZ/CBR" }
                                     val tool = if (batchKind == "panel") tools.first { it.kind == "panel" } else tools.first { it.kind == "cbz" }
+                                    if (batchKind == "panel") {
+                                        batchLog = batchLog + "Panel-by-Panel: детекция панелей и автоматическое увеличение текста включены."
+                                    }
                                     var ok = 0
                                     var failed = 0
                                     inputs.forEachIndexed { index, uri ->
@@ -108,7 +111,7 @@ rep('''            } else {
                                         val result = runCatching {
                                             withContext(Dispatchers.IO) { saveConverted(activity, batchOutputFolder!!, tool, listOf(uri), mode, dither, scale, split, panelOrder, orientation, flipClockwise, keepCoverPortrait, fps, url, 1f, 0f, 0f) }
                                         }
-                                        if (result.isSuccess) { ok++; batchLog = batchLog + "✓ $name" }
+                                        if (result.isSuccess) { ok++; batchLog = batchLog + "✓ ${result.getOrNull() ?: name}" }
                                         else { failed++; batchLog = batchLog + "✕ $name: ${result.exceptionOrNull()?.message ?: "ошибка"}" }
                                     }
                                     batchLog = batchLog + "Готово: успешно $ok, ошибок $failed, всего ${inputs.size}."
