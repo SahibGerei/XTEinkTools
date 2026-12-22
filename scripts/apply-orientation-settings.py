@@ -77,8 +77,19 @@ s = s.replace('renderPreview(page, mode, dither, scale)', 'renderPreview(page, m
 s = s.replace('renderPreview(panel, mode, dither, "Fit / white margins")', 'renderPreview(panel, mode, dither, "Fit / white margins", orientation = if (index == 0 && keepCoverPortrait) "Portrait" else orientation, flipClockwise = flipClockwise)')
 rep('fun panel(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, readingOrder: String) {',
     'fun panel(ctx: Context, uri: Uri, out: OutputStream, mode: String, dither: String, readingOrder: String, orientation: String = "Portrait", flipClockwise: Boolean = true, keepCoverPortrait: Boolean = true) {')
-rep('writeBook(out, panels, mode, dither, "Fit / white margins")',
-    'writeBook(out, panels, mode, dither, "Fit / white margins", orientation, flipClockwise, keepCoverPortrait)')
+# Preserve compatibility with the panel archive exporter, which now writes
+# original panels plus ONNX-derived contextual text zoom frames.
+old_export = 'writeBook(out, panels, mode, dither, "Fit / white margins")'
+new_export = 'writeBook(out, outputFrames, mode, dither, "Fit / white margins")'
+if s.count(old_export) == 1:
+    s = s.replace(old_export, 'writeBook(out, panels, mode, dither, "Fit / white margins", orientation, flipClockwise, keepCoverPortrait)')
+elif s.count(new_export) == 1:
+    s = s.replace(new_export, 'writeBook(out, outputFrames, mode, dither, "Fit / white margins", orientation, flipClockwise, keepCoverPortrait)')
+else:
+    raise SystemExit(
+        "Could not locate a unique panel export call for orientation settings "
+        f"(legacy={s.count(old_export)}, zoom={s.count(new_export)})"
+    )
 rep('private fun renderPreview(page: Bitmap, mode: String, dither: String, scale: String, zoom: Float = 1f, panX: Float = 0f, panY: Float = 0f): Bitmap {\n        val prepared = prepare(page, scale, zoom, panX, panY)',
     'private fun renderPreview(page: Bitmap, mode: String, dither: String, scale: String, zoom: Float = 1f, panX: Float = 0f, panY: Float = 0f, orientation: String = "Portrait", flipClockwise: Boolean = true): Bitmap {\n        val oriented = orientPage(page, orientation, flipClockwise)\n        val prepared = prepare(oriented, scale, zoom, panX, panY)\n        if (oriented !== page) oriented.recycle()')
 rep('        prepared.getPixels(pixels, 0, OUT_W, 0, 0, OUT_W, OUT_H)', '        prepared.getPixels(pixels, 0, OUT_W, 0, 0, OUT_W, OUT_H)\n        prepared.recycle()', 2)
