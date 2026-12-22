@@ -119,6 +119,7 @@ export function App() {
   const [screen, setScreen] = useState<ScreenId>('home');
   const [selectedTool, setSelectedTool] = useState<ToolDef>(TOOLS[0]);
   const [files, setFiles] = useState<File[]>([]);
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
 
   // Conversion parameters
   const [mode, setMode] = useState<OutputMode>('1-bit XTC');
@@ -247,6 +248,7 @@ export function App() {
   const handleSelectTool = useCallback(
     (tool: ToolDef) => {
       setSelectedTool(tool);
+      setRightsConfirmed(false);
       setFiles([]);
       setComicThumbnails([]);
       setPanelThumbnails([]);
@@ -285,6 +287,7 @@ export function App() {
     const picked = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (picked.length === 0) return;
+    setRightsConfirmed(false);
     setFiles(picked);
     setComicPageIndex(0);
     setPanelIndex(0);
@@ -561,7 +564,7 @@ export function App() {
   ]);
 
   const handleConvert = async () => {
-    if (busy) return;
+    if (busy || !rightsConfirmed) return;
     setBusy(true);
     setStatusKind('info');
     setStatus(tr('Конвертация…', language));
@@ -625,6 +628,7 @@ export function App() {
       return ext === 'cbz' || ext === 'cbr' || ext === 'zip' || ext === 'rar';
     });
     e.target.value = '';
+    setRightsConfirmed(false);
     setBatchFiles(picked);
     setBatchFolderSelected(isFolder);
     setBatchLog([
@@ -639,7 +643,7 @@ export function App() {
   };
 
   const handleStartBatch = async () => {
-    if (batchRunning || batchFiles.length === 0) return;
+    if (batchRunning || batchFiles.length === 0 || !rightsConfirmed) return;
     setBatchRunning(true);
     batchStopRef.current = false;
     setBatchLog([]);
@@ -818,6 +822,7 @@ export function App() {
             onSelectTool={handleSelectTool}
             onPickSaveFolder={handlePickSaveFolder}
             onOpenBatch={() => {
+              setRightsConfirmed(false);
               setBatchLog([]);
               setScreen('batch');
             }}
@@ -839,6 +844,8 @@ export function App() {
         {screen === 'batch' && (
           <BatchView
             language={language}
+            rightsConfirmed={rightsConfirmed}
+            onRightsConfirmedChange={setRightsConfirmed}
             files={batchFiles}
             folderSelected={batchFolderSelected}
             onPickFiles={() => batchFilesInputRef.current?.click()}
@@ -880,6 +887,8 @@ export function App() {
           <SettingsView
             tool={selectedTool}
             language={language}
+            rightsConfirmed={rightsConfirmed}
+            onRightsConfirmedChange={setRightsConfirmed}
             outW={outW}
             outH={outH}
             files={files}
