@@ -210,7 +210,7 @@ jobs:
             release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha-unsigned.apk
 
       - uses: actions/upload-artifact@v6
         with:
@@ -235,7 +235,7 @@ jobs:
           body: |
             ## Xteink CBZ & CBR converter 0.2.0-alpha
 
-            This prerelease integrates the experimental page-type router and offline ONNX bubble/text-region detection for Xteink reading analysis.
+            This prerelease combines the experimental page-type router with offline ONNX bubble detection and panel-context text enlargement for Panel-by-Panel reading.
 
             **What's included**
             - Page-type classification and selection between experimental panel detectors.
@@ -243,18 +243,21 @@ jobs:
             - Conservative quality and coverage checks intended to reject fragmented or incomplete layouts.
             - Offline ONNX detection of speech bubbles, inner text regions and standalone SFX/narration.
             - Bubble/text association and estimated glyph readability for Xteink screen profiles.
-            - Existing CBZ/CBR conversion, preview and device settings remain part of the app.
+            - Full-panel context zooms: the panel remains visible but dimmed while one selected bubble or SFX region is enlarged in place.
+            - Bubble and SFX targets share one visual-row sorter: top-to-bottom, LTR for comics and RTL for manga.
+            - Generated text-zoom views are included in the actual Panel-by-Panel output sequence, not only in the preview.
+            - Existing CBZ/CBR conversion, preview, batch processing and device settings remain part of the app.
 
             **Important limitations**
-            - This is an experimental test build. Panel boundaries may differ from the stable build and some pages may be segmented incorrectly.
-            - Skewed/polygon panel regions are currently cropped using rectangular bounds, not polygon masks.
-            - CI smoke tests validate installation and compilation; model quality and inference performance still require real-device validation across the comic corpus.
+            - This is an experimental prerelease. The page-type router may still segment some complex pages incorrectly.
+            - Skewed/polygon panel regions are represented by rectangular bounds rather than polygon masks.
+            - CI verifies model integrity, unit tests and APK compilation; visual quality, memory use and inference speed still require testing on target Xteink devices and the comic regression corpus.
 
-            **Installation:** Download `Xteink-CBZ-CBR-converter-0.1.1-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
+            **Installation:** Download `Xteink-CBZ-CBR-converter-0.2.0-alpha.apk`. It is signed with the project's permanent signing key and can be installed as an update over the previous version.
 
             The `-unsigned` APK is for build verification only and cannot be installed directly.
           files: |
-            release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.0-alpha.apk
             release-artifact/Xteink-CBZ-CBR-converter-0.1.1-alpha-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
