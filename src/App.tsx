@@ -127,7 +127,7 @@ export function App() {
   const [split, setSplit] = useState<SplitMode>('Off');
   const [orientation, setOrientation] = useState<ReadingOrientation>('Portrait');
   const [flipClockwise, setFlipClockwise] = useState(true);
-  const [keepCoverPortrait, setKeepCoverPortrait] = useState(true);
+  const [keepCoverPortrait, setKeepCoverPortrait] = useState(false);
   const [panelOrder, setPanelOrder] = useState<PanelOrder>('Комикс (слева направо)');
   const [includeBubbleZooms, setIncludeBubbleZooms] = useState(true);
   const [fps, setFps] = useState('1.0');
