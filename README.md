@@ -1,41 +1,35 @@
 # XTEink Tools
 
-Client-side React + TypeScript web application for preparing comics, PDFs, images, and videos for XTEink e-ink readers (`X3`, `X4`, and `X4 Pro`), rewritten from the original Android app (`SahibGerei/XTEinkTools`).
+Cross-platform tools for preparing comics and images for Xteink X3, X4 and X4 Pro e-ink readers. The project has three implementations: Android, Windows desktop (Electron), and Web.
 
-All file processing runs locally in the browser—no files are uploaded to a server.
+## Three core comic workflows
 
-## Features
+1. **Standard conversion** — convert CBZ/CBR comic archives to device-ready XTC/XTCH files.
+2. **Panel-by-Panel** — automatically analyse comic and manga pages and split detected panels into individual reading frames, preserving the selected comic (LTR) or manga (RTL) reading order.
+3. **Automatic bubble and text enlargement** — offline ONNX detection adds up to 10 speech-bubble views and up to 3 separate text/SFX views per panel (13 total maximum). Each zoom keeps the complete panel visible as a dimmed context and enlarges one target in place. It is enabled by default in Panel-by-Panel mode. The detector locates regions; it does not OCR or transcribe dialogue.
 
-- **Device Profiles**: `X3` (528×792), `X4` (480×800), and `X4 Pro` (480×800).
-- **Conversion Tools**:
-  - **CBZ / ZIP**: Extract and convert comic archives with spread splitting (`Off`, `RTL`, `LTR`, `Manhwa strip`).
-  - **Panel by Panel**: Automated page-type routing and multi-engine manga/comic panel segmentation (`PanelPageTypeRouter` port) with optional offline ONNX speech-bubble / text zoom detection via Web Worker.
-  - **PDF**: Render PDF pages via `pdfjs-dist` with orientation, scaling, dithering, and output format controls.
-  - **Images**: Convert single or multiple images to `XTC`, `XTCH`, or 1-bit `BMP`.
-  - **Video**: Extract frames from local videos at a configurable FPS into `XTC` / `XTCH`.
-  - **XTC → XTCZ Compression**: Pure TypeScript LZ4 block compressor (`XTZ4` container).
-  - **Web URL**: UI shell preserved (see browser limitations below).
-- **Output Encoders & Dithering**:
-  - `XTG` (1-bit) and `XTH` (2-bit) vertical column-reversed bitplanes with MD5 hashes.
-  - `XTC` / `XTCH` book containers and 1-bit `BMP`.
-  - Stucki, Atkinson, Floyd-Steinberg, and None dithering modes.
-- **Batch Conversion**: Multi-file and folder (`webkitdirectory`) CBZ/CBR queue with live progress log and graceful stop-after-current-file control.
-- **File Saving**: Uses the File System Access API (`showDirectoryPicker` creating an `XTEink` subfolder) when supported, with automatic browser download fallback.
-- **Localization & Theme**: Russian (`ru`), English (`en`), and Chinese (`zh`) UI with `System`, `Light`, and `Dark` theme modes persisted in `localStorage`.
+The first page is kept as a complete cover and is not panel-segmented. Portrait or landscape output can be selected; the cover follows the selected orientation by default, with an option to keep it portrait.
 
-## Offline ONNX Bubble / Text Zoom Model
+## Platform features
 
-The bubble detector Web Worker (`src/lib/bubbleDetector.worker.ts`) uses `onnxruntime-web/wasm` and ships with:
+- Device profiles: X3 (528×792), X4 (480×800), X4 Pro (480×800).
+- XTC (1-bit) and XTCH (2-bit) output, with Stucki, Atkinson, Floyd–Steinberg and no-dithering options.
+- Preview, page positioning, orientation controls and reading-direction settings.
+- Batch conversion of multiple archives or folders.
+- English, Russian and Simplified Chinese interface; system, light and dark themes.
+- Local processing: comic files are processed on the user's device and are not uploaded to a conversion server.
 
-- `public/ort/ort-wasm-simd-threaded.wasm`
-- `public/models/detector-v4-s_int8.onnx` (from `ogkalu/comic-text-and-bubble-detector`)
+### Windows desktop
 
-All bubble and text zoom detection runs offline in the browser.
+The Electron application uses native archive extraction for CBZ/ZIP and CBR/RAR files and can save converted output to a selected folder.
 
-## Browser Limitations
+### Web
 
-- **RAR / CBR archives**: Pure-browser RAR extraction is not bundled. RAR/CBR files are detected by signature and prompt the user to repack as CBZ/ZIP.
-- **Web URL capture**: Direct fetching and screenshotting of arbitrary HTTPS URLs is restricted by browser CORS policies.
+The browser application supports CBZ/ZIP and CBR/RAR archives using local WebAssembly extraction. Files remain in the browser. Multi-volume and password-protected RAR archives are not supported. Direct capture of arbitrary external HTTPS pages remains subject to browser CORS restrictions.
+
+## Device compatibility
+
+The application targets Xteink readers. Always check the preview and verify generated files on the exact reader model and firmware before converting a large collection. Complex, borderless, overlapping or skewed panel layouts may require review; panel detection is image-based and cannot guarantee perfect segmentation on every page.
 
 ## Development
 
@@ -45,6 +39,8 @@ npm run dev
 npm run lint
 npm run build
 ```
+
+Windows desktop builds are produced by the GitHub Actions workflow. Web is deployed through GitHub Pages.
 
 ## License
 
