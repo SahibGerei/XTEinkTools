@@ -503,7 +503,8 @@ export async function convertFilesToBytes(
           opts.outW,
           opts.outH,
           panelOrientation,
-          opts.flipClockwise
+          opts.flipClockwise,
+          opts.panelOrder.startsWith('Манга')
         );
         if (res.status === 'ready') {
           bubbleStatus = 'ready';
