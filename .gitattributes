@@ -1,0 +1,2 @@
+# Keep split ONNX model chunks byte-for-byte; never apply text normalization.
+model-parts/*.onnx.part-* binary
