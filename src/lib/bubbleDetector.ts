@@ -553,8 +553,9 @@ export async function detectBubblesInCanvas(
       id: nextRequestId++,
       type: 'detect',
       chwBuffer: chw.buffer,
-      origW: targetW,
-      origH: targetH,
+      // Ask the model for coordinates in the 640×640 letterboxed input space.
+      origW: MODEL_INPUT_SIZE,
+      origH: MODEL_INPUT_SIZE,
     },
     [chw.buffer]
   );
