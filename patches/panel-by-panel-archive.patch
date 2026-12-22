@@ -197,10 +197,23 @@
 +                panels.forEach { panel ->
 +                    outputFrames.add(panel)
 +                    val analysis = detector.detect(panel, 480, 800, minReadableGlyphPx = 11f)
-+                    val orderedBubbles = analysis.bubbles
-+                        .filter { it.needsZoom }
-+                        .sortedWith(compareBy<OnnxBubbleDetector.Bubble> { it.rect.top }
-+                            .thenBy { if (rtl) -it.rect.left else it.rect.left })
++                    // Group bubbles into visual rows before applying LTR/RTL ordering.
++                    // This prevents a small vertical offset from reversing two bubbles in the same row.
++                    val pendingBubbles = analysis.bubbles.filter { it.needsZoom }.toMutableList()
++                    val orderedBubbles = mutableListOf<OnnxBubbleDetector.Bubble>()
++                    while (pendingBubbles.isNotEmpty()) {
++                        val rowAnchor = pendingBubbles.minBy { (it.rect.top + it.rect.bottom) / 2f }
++                        val anchorY = (rowAnchor.rect.top + rowAnchor.rect.bottom) / 2f
++                        val row = pendingBubbles.filter { bubble ->
++                            val centerY = (bubble.rect.top + bubble.rect.bottom) / 2f
++                            kotlin.math.abs(centerY - anchorY) <=
++                                minOf(rowAnchor.rect.height, bubble.rect.height) * 0.65f
++                        }
++                        orderedBubbles.addAll(row.sortedBy {
++                            if (rtl) -it.rect.right else it.rect.left
++                        })
++                        pendingBubbles.removeAll(row.toSet())
++                    }
 +                    orderedBubbles.take(8).forEach { bubble ->
 +                        // Keep the entire panel as the page; enlarge this bubble in-place.
 +                        makePanelBubbleZoom(panel, bubble).also {
