@@ -6,7 +6,7 @@ Notable changes are listed here. Versions before the first public release are de
 
 - Future changes will be listed here.
 
-## 0.2.0-alpha (2026-12-22)
+## 0.2.0 (pending stable release)
 
 - Integrate the experimental page-type router into the Android panel-by-panel path.
 - Add offline ONNX detection of speech bubbles, inner text regions and standalone text/SFX.
