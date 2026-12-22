@@ -523,13 +523,20 @@ export async function detectBubblesInCanvas(
 
   await ensureWorkerSession();
 
+  // Letterbox instead of stretching: preserve the panel's aspect ratio for the model.
+  const scale = Math.min(MODEL_INPUT_SIZE / origW, MODEL_INPUT_SIZE / origH);
+  const targetW = Math.max(1, Math.round(origW * scale));
+  const targetH = Math.max(1, Math.round(origH * scale));
+  const padX = (MODEL_INPUT_SIZE - targetW) / 2;
+  const padY = (MODEL_INPUT_SIZE - targetH) / 2;
+
   const scaled = document.createElement('canvas');
   scaled.width = MODEL_INPUT_SIZE;
   scaled.height = MODEL_INPUT_SIZE;
   const sCtx = scaled.getContext('2d', { willReadFrequently: true })!;
   sCtx.fillStyle = '#ffffff';
   sCtx.fillRect(0, 0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE);
-  sCtx.drawImage(canvas, 0, 0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE);
+  sCtx.drawImage(canvas, padX, padY, targetW, targetH);
   const img = sCtx.getImageData(0, 0, MODEL_INPUT_SIZE, MODEL_INPUT_SIZE).data;
 
   const plane = MODEL_INPUT_SIZE * MODEL_INPUT_SIZE;
@@ -546,8 +553,9 @@ export async function detectBubblesInCanvas(
       id: nextRequestId++,
       type: 'detect',
       chwBuffer: chw.buffer,
-      origW,
-      origH,
+      // Ask the model for coordinates in the 640×640 letterboxed input space.
+      origW: MODEL_INPUT_SIZE,
+      origH: MODEL_INPUT_SIZE,
     },
     [chw.buffer]
   );
@@ -567,22 +575,32 @@ export async function detectBubblesInCanvas(
   for (let i = 0; i < count; i++) {
     const label = labels[i];
     const score = scores[i];
-    if (!Number.isFinite(score) || score < 0.35 || label < 0 || label > 2) continue;
+    if (!Number.isFinite(score) || score < 0.30 || label < 0 || label > 2) continue;
     const x1 = boxes[i * 4];
     const y1 = boxes[i * 4 + 1];
     const x2 = boxes[i * 4 + 2];
     const y2 = boxes[i * 4 + 3];
     if (![x1, y1, x2, y2].every(Number.isFinite)) continue;
-    const rect = clampRect({ left: x1, top: y1, right: x2, bottom: y2 }, origW, origH);
-    if (rectWidth(rect) >= 16 && rectHeight(rect) >= 16) {
+    // Map detections from the letterboxed model image back to source-panel coordinates.
+    const rect = clampRect(
+      {
+        left: (x1 - padX) / scale,
+        top: (y1 - padY) / scale,
+        right: (x2 - padX) / scale,
+        bottom: (y2 - padY) / scale,
+      },
+      origW,
+      origH
+    );
+    if (rectWidth(rect) >= 12 && rectHeight(rect) >= 12) {
       rawFound.push({ classId: label, score, rect });
     }
   }
 
   const raw = suppressNms(rawFound);
-  const bubbles = raw.filter((d) => d.classId === 0 && d.score >= 0.45);
+  const bubbles = raw.filter((d) => d.classId === 0 && d.score >= 0.35);
   const textBoxes = raw.filter((d) => d.classId === 1);
-  const freeText = raw.filter((d) => d.classId === 2 && d.score >= 0.55);
+  const freeText = raw.filter((d) => d.classId === 2 && d.score >= 0.50);
 
   const assigned = new Map<number, BubbleDetection[]>();
   const assignedSet = new Set<BubbleDetection>();
@@ -592,7 +610,7 @@ export async function detectBubblesInCanvas(
     const tArea = Math.max(1, rectArea(t.rect));
     for (let i = 0; i < bubbles.length; i++) {
       const overlap = intersectionArea(t.rect, bubbles[i].rect) / tArea;
-      if (overlap >= 0.45 && overlap > bestOverlap) {
+      if (overlap >= 0.30 && overlap > bestOverlap) {
         bestOverlap = overlap;
         bestIdx = i;
       }
@@ -610,7 +628,7 @@ export async function detectBubblesInCanvas(
   for (let i = 0; i < bubbles.length; i++) {
     const b = bubbles[i];
     const inner = assigned.get(i) ?? [];
-    if (inner.length === 0 && b.score < 0.78) continue;
+    if (inner.length === 0 && b.score < 0.60) continue;
     let tr: BubbleRect = b.rect;
     if (inner.length > 0) {
       const q = padRect(
@@ -650,7 +668,7 @@ export async function detectBubblesInCanvas(
 
   const orphanText: DetectedBubble[] = [];
   for (const t of textBoxes) {
-    if (assignedSet.has(t) || t.score < 0.6) continue;
+    if (assignedSet.has(t) || t.score < 0.55) continue;
     const r = padRect(t.rect, 14, origW, origH);
     orphanText.push(
       makeBubble(
@@ -896,10 +914,12 @@ function selectZoomTargets(
   rtl = false
 ): ZoomTargetSpec[] {
   const candidates: { target: ZoomTargetSpec; orderRect: BubbleRect }[] = [];
-  for (const item of analysis.bubbles.filter((b) => b.needsZoom).slice(0, 6)) {
+  const bubbleCandidates = analysis.bubbles.filter(
+    (item) => item.kind === 'bubble' && item.needsZoom
+  );
+  for (const item of bubbleCandidates.slice(0, 10)) {
     // Prefer the full speech bubble contour when it isn't overly padded by a long tail.
-    const useFullBubble =
-      item.kind === 'bubble' && rectArea(item.rect) <= rectArea(item.textRect) * 2.6;
+    const useFullBubble = rectArea(item.rect) <= rectArea(item.textRect) * 2.6;
     const rect = useFullBubble
       ? item.rect
       : padRect(item.textRect, 14, panel.width, panel.height);
@@ -907,21 +927,36 @@ function selectZoomTargets(
       orderRect: item.rect,
       target: {
         rect,
-        kind: item.kind,
+        kind: 'bubble',
         renderedPx: Math.round(item.renderedGlyphHeightPx * 10) / 10,
         medianGlyphHeightPx: item.medianGlyphHeightPx,
       },
     });
   }
-  for (const item of analysis.freeText.slice(0, 2)) {
-    candidates.push({
+
+  // Orphan inner-text detections and free-text/SFX share one limit of 3 extra views.
+  const textCandidates: { target: ZoomTargetSpec; orderRect: BubbleRect }[] = [];
+  for (const item of analysis.bubbles.filter((b) => b.kind === 'text' && b.needsZoom)) {
+    textCandidates.push({
+      orderRect: item.rect,
+      target: {
+        rect: item.rect,
+        kind: 'text',
+        renderedPx: Math.round(item.renderedGlyphHeightPx * 10) / 10,
+        medianGlyphHeightPx: item.medianGlyphHeightPx,
+      },
+    });
+  }
+  for (const item of analysis.freeText) {
+    textCandidates.push({
       orderRect: item.rect,
       target: { rect: padRect(item.rect, 10, panel.width, panel.height), kind: 'text' },
     });
   }
+  candidates.push(...sortVisualReadingOrder(textCandidates, (candidate) => candidate.orderRect, rtl).slice(0, 3));
 
   return sortVisualReadingOrder(candidates, (candidate) => candidate.orderRect, rtl)
-    .slice(0, 8)
+    .slice(0, 13)
     .map((candidate) => candidate.target);
 }
 
