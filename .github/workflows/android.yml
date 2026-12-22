@@ -211,10 +211,15 @@ jobs:
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
             release-artifact/Xteink-CBZ-CBR-converter-0.2.0-unsigned.apk
 
+      - name: Generate release checksums
+        run: |
+          cd release-artifact
+          sha256sum *.apk > SHA256SUMS.txt
+
       - uses: actions/upload-artifact@v6
         with:
           name: Xteink-CBZ-CBR-converter-release-apks
-          path: release-artifact/*.apk
+          path: release-artifact/*
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v6
@@ -255,5 +260,6 @@ jobs:
           files: |
             release-artifact/Xteink-CBZ-CBR-converter-0.2.0.apk
             release-artifact/Xteink-CBZ-CBR-converter-0.2.0-unsigned.apk
+            release-artifact/SHA256SUMS.txt
           fail_on_unmatched_files: true
           overwrite_files: true
