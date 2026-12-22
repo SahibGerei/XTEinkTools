@@ -109,10 +109,17 @@
 +             1f
 +         )
 +         val actualScale = scale * maxScale
-+         val destWidth = (srcRight - srcLeft) * actualScale
-+         val destHeight = (srcBottom - srcTop) * actualScale
-+         val left = (centerX - destWidth / 2f).coerceIn(0f, panel.width - destWidth)
-+         val top = (centerY - destHeight / 2f).coerceIn(0f, panel.height - destHeight)
++         // Clamp dimensions before calculating the valid coordinate range.
++         // Float rounding can otherwise make panel.width - destWidth slightly negative
++         // (for example -3.0517578E-5), causing coerceIn(0f, negative) to throw.
++         val destWidth = ((srcRight - srcLeft) * actualScale)
++             .coerceIn(1f, panel.width.toFloat())
++         val destHeight = ((srcBottom - srcTop) * actualScale)
++             .coerceIn(1f, panel.height.toFloat())
++         val maxLeft = (panel.width.toFloat() - destWidth).coerceAtLeast(0f)
++         val maxTop = (panel.height.toFloat() - destHeight).coerceAtLeast(0f)
++         val left = (centerX - destWidth / 2f).coerceIn(0f, maxLeft)
++         val top = (centerY - destHeight / 2f).coerceIn(0f, maxTop)
 +         val destination = android.graphics.RectF(
 +             left, top, left + destWidth, top + destHeight
 +         )
