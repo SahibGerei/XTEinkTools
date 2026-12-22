@@ -93,8 +93,12 @@ if preview_end < 0:
     raise SystemExit("Could not locate end of renderPreview")
 preview_block = s[preview_start:preview_end]
 preview_block = preview_block.replace(
-    "val oriented = orientPage(page, orientation, flipClockwise)\n        val prepared = prepare(oriented, scale, zoom, panX, panY)",
-    "val oriented = orientPage(page, orientation, flipClockwise)\n        val previewW = if (orientation == \"Landscape\") OUT_H else OUT_W\n        val previewH = if (orientation == \"Landscape\") OUT_W else OUT_H\n        val prepared = preparePreview(oriented, scale, zoom, panX, panY, previewW, previewH)"
+    """val oriented = orientPage(page, orientation, flipClockwise)
+        val prepared = prepare(oriented, scale, zoom, panX, panY)""",
+    """val oriented = orientPage(page, orientation, flipClockwise)
+        val previewW = if (orientation == "Landscape") OUT_H else OUT_W
+        val previewH = if (orientation == "Landscape") OUT_W else OUT_H
+        val prepared = preparePreview(oriented, scale, zoom, panX, panY, previewW, previewH)"""
 )
 preview_block = preview_block.replace("IntArray(OUT_W * OUT_H)", "IntArray(previewW * previewH)")
 preview_block = preview_block.replace("prepared.getPixels(pixels, 0, OUT_W, 0, 0, OUT_W, OUT_H)", "prepared.getPixels(pixels, 0, previewW, 0, 0, previewW, previewH)")
