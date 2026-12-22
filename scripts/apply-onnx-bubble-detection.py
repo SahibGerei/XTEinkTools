@@ -162,7 +162,7 @@ loop_tail = loop_tail.replace(loop_anchor, 'val panels = if (fileIndex == 0) lis
 block = block[:loop_pos] + loop_tail
 cache='return ComicGallery(thumbs, if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null)'
 if cache in block:
-    block=block.replace(cache,'val cachedPage = if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null\n            val cachedZooms = cachedPage?.let { detectTextZooms(ctx, it, readingOrder.startsWith("Манга")) }.orEmpty()\n            return ComicGallery(thumbs, cachedPage, cachedZooms)',1)
+    block=block.replace(cache,'val cachedPage = if (page.exists()) BitmapFactory.decodeFile(page.absolutePath) else null\n            val cachedZooms = if (selectedIndex > 0) cachedPage?.let { detectTextZooms(ctx, it, readingOrder.startsWith("Манга")) }.orEmpty() else emptyList()\n            return ComicGallery(thumbs, cachedPage, cachedZooms)',1)
 pattern=r'(?m)^(\s*)if \(index == selectedIndex\) selected = rendered else rendered.recycle\(\)$'
 def replace_selected(m):
     indent=m.group(1)
