@@ -39,6 +39,8 @@ interface BatchViewProps {
   onKeepCoverPortraitChange: (v: boolean) => void;
   panelOrder: PanelOrder;
   onPanelOrderChange: (v: PanelOrder) => void;
+  includeBubbleZooms: boolean;
+  onIncludeBubbleZoomsChange: (v: boolean) => void;
   running: boolean;
   log: BatchLogEntry[];
   onStart: () => void;
@@ -227,6 +229,18 @@ export function BatchView(props: BatchViewProps) {
               onChange={props.onPanelOrderChange}
               disabled={running}
             />
+          )}
+          {props.batchKind === 'panel' && (
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={props.includeBubbleZooms}
+                disabled={running}
+                onChange={(e) => props.onIncludeBubbleZoomsChange(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-slate-900 dark:border-slate-700 dark:bg-slate-950"
+              />
+              <span>{tr('Накладывать увеличенные баблы поверх панели', language)}</span>
+            </label>
           )}
         </div>
 
