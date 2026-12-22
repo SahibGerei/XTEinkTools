@@ -330,7 +330,12 @@ export async function extractPanelPages(
     : [await decodeImageBlobToCanvas(file)];
   const rtl = panelOrder.startsWith('Манга');
   const panels: HTMLCanvasElement[] = [];
-  for (let i = 0; i < sourcePages.length; i++) {
+  if (sourcePages.length > 0) {
+    // Preserve the cover as one complete page; panel detection starts on page 2.
+    panels.push(sourcePages[0]);
+    onProgress?.(`1 / ${sourcePages.length} · 1 (обложка)`);
+  }
+  for (let i = 1; i < sourcePages.length; i++) {
     await new Promise((r) => setTimeout(r, 0));
     panels.push(...detectPanelsFromCanvas(sourcePages[i], rtl));
     onProgress?.(`${i + 1} / ${sourcePages.length} · ${panels.length}`);
@@ -518,7 +523,8 @@ export async function convertFilesToBytes(
       exportPages.push(panels[i]);
       exportOrientations.push(panelOrientation);
 
-      if (opts.includeBubbleZooms && !detectorFailed) {
+      // The first source page is the cover: keep it intact and do not add bubble zooms.
+      if (i > 0 && opts.includeBubbleZooms && !detectorFailed) {
         const res = await extractBubbleZoomCanvases(
           panels[i],
           opts.outW,
