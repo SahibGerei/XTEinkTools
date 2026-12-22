@@ -160,7 +160,8 @@ class OnnxBubbleDetector(context: Context) : AutoCloseable {
     }
     private fun iou(a:Rect,b:Rect):Float {
         val x=intersection(a,b)
-        return if(x<=0f) 0f else x/(a.area+b.area-x).coerceAtLeast(1L)
+        val union=(a.area+b.area).toFloat()-x
+        return if(x<=0f) 0f else x/union.coerceAtLeast(1f)
     }
     private fun flatten(v:Any?):List<Number> {
         if(v==null) return emptyList()
