@@ -7,6 +7,7 @@ Every successful **Android APK** workflow run produces:
 - a debug APK for development and testing;
 - a signed release APK when all four signing secrets are configured;
 - an unsigned release APK for build verification only;
+- a SHA-256 checksum manifest for the release APK files;
 - a restored source snapshot for maintenance.
 
 The signed APK is named `Xteink-CBZ-CBR-converter-0.2.0.apk`. The unsigned APK is named `Xteink-CBZ-CBR-converter-0.2.0-unsigned.apk` and is not installable as a normal update.
@@ -30,7 +31,7 @@ Never commit the keystore, passwords, private key or decoded keystore to Git. Ke
 4. Verify generated files on the target Xteink reader models and firmware.
 5. Update `CHANGELOG.md` and release notes.
 6. Create and push the `v0.2.0` tag from the approved release commit.
-7. Confirm the GitHub Release contains the signed APK and checksum.
+7. Confirm the GitHub Release contains the signed APK and SHA256SUMS.txt checksum manifest.
 
 The workflow publishes a non-prerelease GitHub Release only for pushed version tags matching `v*`. Ordinary branch builds do not publish a release.
 
