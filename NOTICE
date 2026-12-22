@@ -12,3 +12,20 @@ This project incorporates and adapts work from **cbz2xtc** by **srokl**:
 The original MIT copyright and permission notice is reproduced in [LICENSE](LICENSE). The Android application, interface, integration work and additional features in this repository are maintained separately from the upstream project.
 
 Thank you to srokl for the original implementation and for making it available to the community.
+
+
+## unrarit / UnRAR
+
+The Web version uses **unrarit** by Gregg Tavares to extract RAR archives locally in the browser:
+
+- Repository: https://github.com/greggman/unrarit
+- Package: https://www.npmjs.com/package/unrarit
+- Package version: 0.0.6
+- JavaScript wrapper license: MIT
+- Embedded UnRAR source: UnRAR license by Alexander Roshal (see below).
+
+The UnRAR source code may be used in software to handle RAR archives free of charge, but may not be used to develop a RAR-compatible archiver or recreate the proprietary RAR compression algorithm. The complete required license paragraph is reproduced here:
+
+"UnRAR source code may be used in any software to handle RAR archives without limitations free of charge, but cannot be used to develop RAR (WinRAR) compatible archiver and to re-create RAR compression algorithm, which is proprietary. Distribution of modified UnRAR source code in separate form or as a part of other software is permitted, provided that full text of this paragraph, starting from \"UnRAR source code\" words, is included in license, or in documentation if license is not available, and in source code comments of resulting package."
+
+UnRAR is distributed "AS IS", without warranty. Copyright to RAR and UnRAR is exclusively owned by Alexander Roshal. Full license: https://github.com/greggman/unrarit/blob/main/cpp/unrar/license.txt
