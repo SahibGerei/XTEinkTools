@@ -46,7 +46,12 @@ function sampleCost(
     const xx = Math.max(1, Math.min(image.width - 2, x));
     const i = yy * image.width + xx;
     vertical += Math.abs(image.pixels[i + image.width] - image.pixels[i - image.width]);
-    horizontal += Math.abs(image.pixels[i + 1] - image.pixels[i - 1]);
+    // The page edge is intentionally separated from the outside by the
+    // virtual white frame. Do not mistake that artificial vertical edge for
+    // texture in the horizontal separator being traced.
+    if (xx > VIRTUAL_MARGIN + 2 && xx < image.width - VIRTUAL_MARGIN - 3) {
+      horizontal += Math.abs(image.pixels[i + 1] - image.pixels[i - 1]);
+    }
     count++;
   }
   if (count === 0) return 1;
