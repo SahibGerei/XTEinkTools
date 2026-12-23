@@ -194,11 +194,22 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
         diagnosticCtx.lineWidth = Math.max(3, Math.round(Math.min(fixture.width, fixture.height) / 250));
         diagnosticCtx.setLineDash([12, 8]);
         for (const region of regions.slice(0, -1)) {
-          const y = region.bottom;
-          diagnosticCtx.beginPath();
-          diagnosticCtx.moveTo(0, y);
-          diagnosticCtx.lineTo(fixture.width, y);
-          diagnosticCtx.stroke();
+          if (region.polygon && region.polygon.length >= 6) {
+            const half = Math.floor(region.polygon.length / 2);
+            const boundary = region.polygon.slice(half).reverse();
+            diagnosticCtx.beginPath();
+            boundary.forEach((point, index) => {
+              if (index === 0) diagnosticCtx.moveTo(point.x, point.y);
+              else diagnosticCtx.lineTo(point.x, point.y);
+            });
+            diagnosticCtx.stroke();
+          } else {
+            const y = region.bottom;
+            diagnosticCtx.beginPath();
+            diagnosticCtx.moveTo(0, y);
+            diagnosticCtx.lineTo(fixture.width, y);
+            diagnosticCtx.stroke();
+          }
         }
         diagnosticCtx.setLineDash([]);
         await mkdir(DEBUG_DIR, { recursive: true });
