@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { routePanelDetection } from '../src/lib/panel/router';
+import { detectTopologyContact } from '../src/lib/panel/topologyContact';
 import { assessQuality } from '../src/lib/panel/qualityEvaluator';
 import { mergeHorizontalBands } from '../src/lib/panel/horizontalBandMerge';
 import { detectRowLocal } from '../src/lib/panel/rowLocal';
@@ -147,6 +148,21 @@ function overlay(
   return out;
 }
 
+function summarizeStages(width: number, height: number, rgba: Uint8ClampedArray) {
+  const argb = imageDataToArgb(rgba, width, height);
+  const rowLocal = detectRowLocal(width, height, argb, true);
+  const merged = rowLocal ? mergeHorizontalBands(width, height, rowLocal) : null;
+  const topology = detectTopologyContact(width, height, argb, true);
+  return {
+    rowLocal,
+    merged,
+    topology,
+    rowLocalQuality: rowLocal ? assessQuality(width, height, argb, rowLocal) : null,
+    mergedQuality: merged ? assessQuality(width, height, argb, merged) : null,
+    topologyQuality: topology.length ? assessQuality(width, height, argb, topology) : null,
+  };
+}
+
 describe('real-page panel isolation: independent bubble and lettering perturbations', () => {
   for (const name of FIXTURES) {
     test(`${name}: bubble contours, lettering and tails are tested independently`, async () => {
@@ -157,6 +173,16 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
 
       const baseline = detect(fixture.width, fixture.height, fixture.rgba);
       const regions = baseline.regions;
+      const isDiagnosticPage = /M7_Bleach_Ch278_(11|12|13)\\.png$/.test(name);
+      const baselineStages = isDiagnosticPage
+        ? summarizeStages(fixture.width, fixture.height, fixture.rgba)
+        : null;
+      if (baselineStages) {
+        console.log(
+          `[panel-stage-baseline] ${name} | route=${baseline.detector} | ` +
+          JSON.stringify(baselineStages)
+        );
+      }
       expect(regions.length).toBeGreaterThan(0);
       for (const r of regions) {
         expect(r.left).toBeGreaterThanOrEqual(0);
@@ -176,6 +202,13 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
         const result = detect(fixture.width, fixture.height, rgba);
         const sameGeometry = JSON.stringify(result.regions) === JSON.stringify(regions);
         const sameRoute = result.pageType === baseline.pageType && result.detector === baseline.detector;
+        if (isDiagnosticPage && !sameGeometry) {
+          const changedStages = summarizeStages(fixture.width, fixture.height, rgba);
+          console.log(
+            `[panel-stage-variant] ${name} | overlay=${kind} | route=${result.detector} | ` +
+            JSON.stringify(changedStages)
+          );
+        }
         console.log(
           `[panel-isolation] ${name} | ${kind} | panels ${regions.length}->${result.regions.length} | ` +
           `pageType ${baseline.pageType}->${result.pageType} | detector ${baseline.detector}->${result.detector} | ` +
