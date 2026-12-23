@@ -88,33 +88,44 @@ function overlay(
     const rw = r.right - r.left;
     const rh = r.bottom - r.top;
     if (rw < 48 || rh < 48) continue;
-    const cx = (r.left + r.right) / 2;
-    const cy = (r.top + r.bottom) / 2;
-    const rx = Math.max(8, Math.min(rw * 0.13, rh * 0.20));
-    const ry = Math.max(6, Math.min(rh * 0.09, rw * 0.09));
+    // Place a compact bubble in the left interior of each detected region.
+    // Centering it in a full-width band can put the synthetic shape directly on
+    // a real vertical gutter, which would invalidate the isolation experiment.
+    const cx = r.left + rw * 0.28;
+    const cy = r.top + rh * 0.50;
+    const rx = Math.max(7, Math.min(rw * 0.07, rh * 0.16));
+    const ry = Math.max(5, Math.min(rh * 0.055, rw * 0.055));
 
     if (kind === 'bubble-contour' || kind === 'combined') {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#000000';
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     if (kind === 'text-lines' || kind === 'combined') {
-      // Short, separated lettering-like strokes, deliberately not gutter-length.
+      // Short lettering-like strokes sized to fit a compact speech balloon.
+      ctx.strokeStyle = '#000000';
       for (let row = -1; row <= 1; row++) {
-        const y = cy + row * Math.max(3, ry * 0.36);
+        const y = cy + row * Math.max(2, ry * 0.34);
         ctx.beginPath();
-        ctx.moveTo(cx - rx * 0.48, y);
-        ctx.lineTo(cx + rx * 0.48, y);
+        ctx.moveTo(cx - rx * 0.42, y);
+        ctx.lineTo(cx + rx * 0.42, y);
         ctx.stroke();
       }
     }
 
     if (kind === 'bubble-tail' || kind === 'combined') {
+      // A short, attached two-segment tail, kept inside the same panel region.
+      ctx.strokeStyle = '#000000';
       ctx.beginPath();
-      ctx.moveTo(cx - rx * 0.28, cy + ry * 0.92);
-      ctx.lineTo(cx - rx * 0.48, cy + ry * 1.42);
-      ctx.lineTo(cx + rx * 0.02, cy + ry * 1.08);
+      ctx.moveTo(cx + rx * 0.10, cy + ry * 0.72);
+      ctx.lineTo(cx + rx * 0.30, cy + ry * 1.42);
+      ctx.lineTo(cx + rx * 0.48, cy + ry * 0.78);
       ctx.stroke();
     }
   }
