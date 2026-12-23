@@ -10,7 +10,8 @@ import {
   convertFilesToBytes,
   detectPanelBubbles,
   extractArchiveImages,
-  extractPanelPages,
+  extractPanelDescriptors,
+  loadPanelDescriptorCanvas,
   renderLightThumbnail,
   renderPagePreviewPair,
   splitAllPages,
@@ -23,6 +24,7 @@ import {
 import type { DirectoryHandleLike } from './lib/fileSave';
 import { detectInitialLanguage, tr } from './lib/i18n';
 import { DEVICE_PROFILES, TOOLS } from './lib/types';
+import type { PanelPageDescriptor } from './lib/converter';
 import type {
   AppLanguage,
   BatchLogEntry,
@@ -172,7 +174,8 @@ export function App() {
   // Caches to avoid re-decoding archives, re-computing thumbnails, or re-running bubble ONNX
   const rawComicPagesRef = useRef<{ key: string; pages: HTMLCanvasElement[] } | null>(null);
   const comicThumbsRef = useRef<{ key: string; thumbnails: string[] } | null>(null);
-  const rawPanelsRef = useRef<{ key: string; panels: HTMLCanvasElement[] } | null>(null);
+  const rawPanelsRef = useRef<{ key: string; panels: PanelPageDescriptor[] } | null>(null);
+  const activePanelCanvasRef = useRef<{ key: string; index: number; canvas: HTMLCanvasElement } | null>(null);
   const panelThumbsRef = useRef<{ key: string; thumbnails: string[] } | null>(null);
   const selectedPanelPreviewRef = useRef<string | null>(null);
   const selectedPanelOriginalRef = useRef<string | null>(null);
@@ -271,6 +274,7 @@ export function App() {
       rawComicPagesRef.current = null;
       comicThumbsRef.current = null;
       rawPanelsRef.current = null;
+      activePanelCanvasRef.current = null;
       panelThumbsRef.current = null;
       selectedPanelPreviewRef.current = null;
       selectedPanelOriginalRef.current = null;
@@ -304,6 +308,7 @@ export function App() {
     rawComicPagesRef.current = null;
     comicThumbsRef.current = null;
     rawPanelsRef.current = null;
+    activePanelCanvasRef.current = null;
     panelThumbsRef.current = null;
     selectedPanelPreviewRef.current = null;
     selectedPanelOriginalRef.current = null;
@@ -396,6 +401,55 @@ export function App() {
       thumbTimers.push(window.setTimeout(pump, 0));
     };
 
+    const streamDescriptorThumbnails = (
+      descriptors: PanelPageDescriptor[],
+      activeIndex: number,
+      cacheKey: string,
+      cacheRef: React.MutableRefObject<{ key: string; thumbnails: string[] } | null>,
+      setter: React.Dispatch<React.SetStateAction<string[]>>,
+      isCancelled: boolean,
+      renderOpts: ConversionOptions
+    ) => {
+      let next =
+        cacheRef.current?.key === cacheKey && cacheRef.current.thumbnails.length === descriptors.length
+          ? cacheRef.current.thumbnails
+          : new Array<string>(descriptors.length).fill('');
+      const radius = 4;
+      const first = Math.max(0, activeIndex - radius);
+      const last = Math.min(descriptors.length - 1, activeIndex + radius);
+      for (let i = 0; i < next.length; i++) if (i < first || i > last) next[i] = '';
+      cacheRef.current = { key: cacheKey, thumbnails: next };
+      setter([...next]);
+
+      let idx = first;
+      const pump = async () => {
+        if (isCancelled) return;
+        let processed = 0;
+        while (idx <= last && processed < 2) {
+          if (!next[idx]) {
+            const cached =
+              activePanelCanvasRef.current?.key === cacheKey.split(':').slice(0, 2).join(':') &&
+              activePanelCanvasRef.current.index === idx
+                ? activePanelCanvasRef.current.canvas
+                : null;
+            const canvas = cached ?? await loadPanelDescriptorCanvas(descriptors[idx]);
+            next[idx] = renderLightThumbnail(canvas, idx, renderOpts);
+            if (!cached) {
+              canvas.width = 0;
+              canvas.height = 0;
+            }
+            processed++;
+          }
+          idx++;
+        }
+        cacheRef.current = { key: cacheKey, thumbnails: next };
+        setter([...next]);
+        while (idx <= last && next[idx]) idx++;
+        if (idx <= last) thumbTimers.push(window.setTimeout(() => void pump(), 16));
+      };
+      thumbTimers.push(window.setTimeout(() => void pump(), 0));
+    };
+
     const run = async () => {
       setPreviewLoading(true);
       try {
@@ -433,7 +487,7 @@ export function App() {
           if (!rawPanels) {
             setStatusKind('info');
             setStatus(tr('Распаковка архива и анализ панелей…', language));
-            rawPanels = await extractPanelPages(file, panelOrder, (msg) => {
+            rawPanels = await extractPanelDescriptors(file, panelOrder, (msg) => {
               if (!cancelled) {
                 setStatusKind('info');
                 setStatus(`${tr('Распаковка архива и анализ панелей…', language)} (${msg})`);
@@ -441,12 +495,22 @@ export function App() {
             });
             if (cancelled) return;
             rawPanelsRef.current = { key: panelKey, panels: rawPanels };
+            activePanelCanvasRef.current = null;
             bubbleCacheRef.current.clear();
           }
           const clampedIdx = Math.max(0, Math.min(panelIndex, rawPanels.length - 1));
+          let activePanel =
+            activePanelCanvasRef.current?.key === panelKey &&
+            activePanelCanvasRef.current.index === clampedIdx
+              ? activePanelCanvasRef.current.canvas
+              : null;
+          if (!activePanel) {
+            activePanel = await loadPanelDescriptorCanvas(rawPanels[clampedIdx]);
+            activePanelCanvasRef.current = { key: panelKey, index: clampedIdx, canvas: activePanel };
+          }
 
-          // 1) Immediately render only the active panel in the dither Web Worker
-          const pair = await renderPagePreviewPair(rawPanels[clampedIdx], clampedIdx, opts, true);
+          // 1) Decode only the selected panel; all other pages remain compressed source blobs.
+          const pair = await renderPagePreviewPair(activePanel, clampedIdx, opts, true);
           if (cancelled) return;
           selectedPanelPreviewRef.current = pair.previewUrl;
           selectedPanelOriginalRef.current = pair.originalUrl;
@@ -460,7 +524,15 @@ export function App() {
 
           // 2) Stream lightweight undithered thumbnails in background
           const thumbKey = `${panelKey}:${orientation}:${flipClockwise}:${keepCoverPortrait}`;
-          streamLightThumbnails(rawPanels, clampedIdx, thumbKey, panelThumbsRef, setPanelThumbnails);
+          streamDescriptorThumbnails(
+            rawPanels,
+            clampedIdx,
+            thumbKey,
+            panelThumbsRef,
+            setPanelThumbnails,
+            cancelled,
+            opts
+          );
 
           // The cover is intentionally not analyzed for speech bubbles.
           if (clampedIdx === 0) {
@@ -480,7 +552,7 @@ export function App() {
               setBubbleErrorDetail('');
             } else {
               setBubbleThumbnails([]);
-              const res = await detectPanelBubbles(rawPanels[clampedIdx], clampedIdx, opts);
+              const res = await detectPanelBubbles(activePanel, clampedIdx, opts);
               if (cancelled) return;
               if (res.status === 'ready') {
                 bubbleCacheRef.current.set(bubbleKey, res);
