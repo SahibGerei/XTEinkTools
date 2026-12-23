@@ -98,7 +98,6 @@ export function assessCoverage(
         }
         if (py + 1 < y1 && !covered[p + columns] && !visited[p + columns]) {
           visited[p + columns] = 1;
-          queue[p + columns] = 1;
           queue[tail++] = p + columns;
         }
       }
