@@ -27,6 +27,9 @@ function makePage(gutter: number, bubbleHalfWidth = 42): Uint32Array {
     for (let x = cx - bubbleHalfWidth; x <= cx + bubbleHalfWidth; x++) {
       const dx = (x - cx) / bubbleHalfWidth;
       const dy = (y - cy) / 15;
+      if (dx * dx + dy * dy <= 1) {
+        pixels[y * WIDTH + x] = 0xffffffff;
+      }
       if (dx * dx + dy * dy <= 1 && Math.abs(dx * dx + dy * dy - 1) < 0.12) {
         pixels[y * WIDTH + x] = 0xff101010;
       }
