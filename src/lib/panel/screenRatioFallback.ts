@@ -52,16 +52,31 @@ function findSaferCut(
       columnEdges.push(strongestLocalEdge / 255);
       gradient += strongestLocalEdge;
     }
-    columnEdges.sort((a, b) => a - b);
     const meanTexture = samples ? gradient / (columnEdges.length * 255) : 1;
-    const upperQuartileStart = Math.floor(columnEdges.length * 0.75);
-    const upperQuartile = columnEdges.slice(upperQuartileStart);
-    const localTexture = upperQuartile.length
+    const sortedEdges = [...columnEdges].sort((a, b) => a - b);
+    const upperQuartileStart = Math.floor(sortedEdges.length * 0.75);
+    const upperQuartile = sortedEdges.slice(upperQuartileStart);
+    const upperQuartileTexture = upperQuartile.length
       ? upperQuartile.reduce((sum, value) => sum + value, 0) / upperQuartile.length
       : meanTexture;
-    // The upper quartile protects against a bubble/text crossing limited to
-    // part of the page width; mean texture still rejects globally busy bands.
-    const texture = meanTexture * 0.45 + localTexture * 0.55;
+
+    // Score the busiest short horizontal span as well as the page-wide mean.
+    // This catches a bubble/text crossing confined to a narrow part of the page,
+    // which a page-wide average or upper quartile can still dilute.
+    const localWindowSize = Math.max(3, Math.ceil(columnEdges.length * 0.08));
+    let localTexture = 0;
+    let windowSum = columnEdges
+      .slice(0, localWindowSize)
+      .reduce((sum, value) => sum + value, 0);
+    localTexture = windowSum / localWindowSize;
+    for (let start = 1; start <= columnEdges.length - localWindowSize; start++) {
+      windowSum += columnEdges[start + localWindowSize - 1] - columnEdges[start - 1];
+      localTexture = Math.max(localTexture, windowSum / localWindowSize);
+    }
+
+    const texture = meanTexture * 0.2 +
+      upperQuartileTexture * 0.25 +
+      localTexture * 0.55;
     const displacement = Math.abs(y - target) / Math.max(1, searchRadius);
     const score = texture + displacement * 0.035;
     if (score < bestScore) {
