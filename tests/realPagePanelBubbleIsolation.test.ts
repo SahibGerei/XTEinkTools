@@ -3,6 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { routePanelDetection } from '../src/lib/panel/router';
+import { assessQuality } from '../src/lib/panel/qualityEvaluator';
+import { mergeHorizontalBands } from '../src/lib/panel/horizontalBandMerge';
+import { detectRowLocal } from '../src/lib/panel/rowLocal';
 import { imageDataToArgb } from '../src/lib/panel/utils';
 import type { PanelRegion } from '../src/lib/types';
 
@@ -171,6 +174,34 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
           `geometry=${sameGeometry} route=${sameRoute}`
         );
         if (!sameGeometry) {
+          const rawBaseline = detectRowLocal(
+            fixture.width, fixture.height,
+            imageDataToArgb(fixture.rgba, fixture.width, fixture.height), true
+          );
+          const rawActual = detectRowLocal(
+            fixture.width, fixture.height,
+            imageDataToArgb(rgba, fixture.width, fixture.height), true
+          );
+          const mergedBaseline = rawBaseline
+            ? mergeHorizontalBands(fixture.width, fixture.height, rawBaseline)
+            : null;
+          const mergedActual = rawActual
+            ? mergeHorizontalBands(fixture.width, fixture.height, rawActual)
+            : null;
+          const qualityBaseline = mergedBaseline
+            ? assessQuality(fixture.width, fixture.height,
+                imageDataToArgb(fixture.rgba, fixture.width, fixture.height), mergedBaseline)
+            : null;
+          const qualityActual = mergedActual
+            ? assessQuality(fixture.width, fixture.height,
+                imageDataToArgb(rgba, fixture.width, fixture.height), mergedActual)
+            : null;
+          console.log(
+            `[panel-isolation-debug] ${name} | ${kind} | raw ` +
+            `baseline=${JSON.stringify(rawBaseline)} actual=${JSON.stringify(rawActual)} | ` +
+            `merged baseline=${JSON.stringify(mergedBaseline)} actual=${JSON.stringify(mergedActual)} | ` +
+            `quality baseline=${JSON.stringify(qualityBaseline)} actual=${JSON.stringify(qualityActual)}`
+          );
           await mkdir(DEBUG_DIR, { recursive: true });
           const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
           const baselinePath = join(DEBUG_DIR, `${safeName}__baseline.png`);
