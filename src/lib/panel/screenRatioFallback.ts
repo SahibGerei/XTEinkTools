@@ -64,7 +64,7 @@ function findCorridorPath(
   previous: number,
   next: number
 ): BoundaryPath | null {
-  const radius = Math.max(16, Math.floor(pageHeight * 0.12));
+  const radius = Math.max(20, Math.floor(pageHeight * 0.22));
   const halfBand = Math.max(5, Math.min(18, Math.floor(pageHeight * 0.018)));
   const xStep = Math.max(2, Math.floor(pageWidth / 180));
   const xValues: number[] = [];
@@ -85,7 +85,7 @@ function findCorridorPath(
   const pathCount = xValues.length;
   const costs: Float64Array[] = [];
   const parents: Int16Array[] = [];
-  const maxDrift = Math.max(2, Math.min(5, Math.floor(xStep * 0.75)));
+  const maxDrift = Math.max(2, Math.min(12, Math.ceil(xStep * 1.2)));
 
   for (let xi = 0; xi < pathCount; xi++) {
     const row = new Float64Array(stateCount);
@@ -169,6 +169,21 @@ function horizontalCost(
   return count ? total / count : 1;
 }
 
+function interpolateY(path: Point[], x: number): number {
+  if (x <= path[0].x) return path[0].y;
+  if (x >= path[path.length - 1].x) return path[path.length - 1].y;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    if (x <= b.x) {
+      const span = Math.max(1, b.x - a.x);
+      const t = (x - a.x) / span;
+      return a.y + (b.y - a.y) * t;
+    }
+  }
+  return path[path.length - 1].y;
+}
+
 function polygonBounds(points: Point[]): Pick<PanelRegion, 'left' | 'top' | 'right' | 'bottom'> {
   return {
     left: Math.max(0, Math.floor(Math.min(...points.map((p) => p.x)))),
@@ -239,10 +254,29 @@ export function screenRatioHorizontalFallback(
 
   boundaries.push([{ x: 0, y: pageHeight }, { x: pageWidth, y: pageHeight }]);
 
+  // Normalize paths to common x coordinates and prevent adjacent separators
+  // from crossing. A narrow two-pixel neck is allowed, so triangular panels
+  // can converge at a page edge without producing inverted polygons.
+  const xStep = Math.max(2, Math.floor(pageWidth / 180));
+  const xCoordinates: number[] = [];
+  for (let x = 0; x <= pageWidth; x += xStep) xCoordinates.push(x);
+  if (xCoordinates[xCoordinates.length - 1] !== pageWidth) xCoordinates.push(pageWidth);
+  const normalized = boundaries.map((path) =>
+    xCoordinates.map((x) => ({ x, y: interpolateY(path, x) }))
+  );
+  const minimumNeck = 2;
+  for (let i = 1; i < normalized.length - 1; i++) {
+    for (let j = 0; j < xCoordinates.length; j++) {
+      const lower = normalized[i - 1][j].y + minimumNeck;
+      const upper = normalized[i + 1][j].y - minimumNeck;
+      normalized[i][j].y = Math.max(lower, Math.min(upper, normalized[i][j].y));
+    }
+  }
+
   const regions: PanelRegion[] = [];
   for (let i = 0; i < count; i++) {
-    const top = boundaries[i];
-    const bottom = boundaries[i + 1];
+    const top = normalized[i];
+    const bottom = normalized[i + 1];
     const polygon = [
       ...top.map((p) => ({ x: p.x, y: p.y })),
       ...bottom.slice().reverse().map((p) => ({ x: p.x, y: p.y })),
