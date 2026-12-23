@@ -39,6 +39,8 @@ jobs:
       - name: Panel and speech-bubble isolation regression tests
         run: bun run test:panel-bubble-isolation
       - name: Real-page and WebP panel/bubble isolation regressions
+        env:
+          XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
         run: bun run test:real-page-panel-bubble-isolation
       - name: Build single-file portable EXE
         run: bun run desktop:dist
