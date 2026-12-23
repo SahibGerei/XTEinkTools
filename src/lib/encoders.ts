@@ -600,9 +600,11 @@ export async function writeBookBytesFromAsyncPages(
   const blobs: Uint8Array[] = [];
   for await (const item of pages) {
     const canvas = item.canvas;
+    let oriented: HTMLCanvasElement | null = null;
+    let prepared: HTMLCanvasElement | null = null;
     try {
-      const oriented = orientCanvas(canvas, item.orientation, flipClockwise);
-      const prepared = prepareCanvas(oriented, outW, outH, scale);
+      oriented = orientCanvas(canvas, item.orientation, flipClockwise);
+      prepared = prepareCanvas(oriented, outW, outH, scale);
       const ctx = prepared.getContext('2d', { willReadFrequently: true })!;
       const img = ctx.getImageData(0, 0, outW, outH);
       const workerOut = await runDitherWorker(img, mode, dither);
@@ -617,6 +619,14 @@ export async function writeBookBytesFromAsyncPages(
       }
       if (onProgress && (blobs.length % 5 === 0)) onProgress(`${blobs.length} pages`);
     } finally {
+      if (prepared) {
+        prepared.width = 0;
+        prepared.height = 0;
+      }
+      if (oriented && oriented !== canvas) {
+        oriented.width = 0;
+        oriented.height = 0;
+      }
       canvas.width = 0;
       canvas.height = 0;
     }
