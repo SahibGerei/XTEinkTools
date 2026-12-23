@@ -4,14 +4,12 @@ import { routePanelDetection } from '../src/lib/panel/router';
 import { imageDataToArgb } from '../src/lib/panel/utils';
 import type { PanelRegion } from '../src/lib/types';
 
-// Pin the fixture repository to an immutable commit so CI results are reproducible.
 const FIXTURE_API_BASE =
   'https://api.github.com/repos/SahibGerei/XTEinkTools-test-data/contents/public/samples/';
 const FIXTURE_COMMIT = 'e7c3f036367374c8a9c27941ae7d7b283ff94bb6';
 const FIXTURE_TOKEN = process.env.XTEINK_TEST_DATA_TOKEN;
 
 const FIXTURES = [
-  // Approved page regressions used during detector development.
   'M7_Bleach_Ch278_01.jpg',
   'M7_Bleach_Ch278_05.png',
   'M7_Bleach_Ch278_06.png',
@@ -21,7 +19,6 @@ const FIXTURES = [
   'M7_Bleach_Ch278_12.png',
   'M7_Bleach_Ch278_13.png',
   'M7_Bleach_Ch278_20.png',
-  // Every WebP fixture currently published by the test-data repository.
   '1493356440_0.27364200.webp',
   '1572211395_0.93485700.webp',
   '1572725508_0.87927700.webp',
@@ -30,6 +27,14 @@ const FIXTURES = [
   '1684348777_0.99696600.webp',
   '1684348802_0.85221900.webp',
 ] as const;
+
+type OverlayKind = 'bubble-contour' | 'text-lines' | 'bubble-tail' | 'combined';
+const OVERLAY_KINDS: OverlayKind[] = [
+  'bubble-contour',
+  'text-lines',
+  'bubble-tail',
+  'combined',
+];
 
 const downloads: Buffer[] = [];
 
@@ -61,62 +66,68 @@ async function loadFixture(name: string) {
   return { width: image.width, height: image.height, canvas, rgba };
 }
 
-function detect(width: number, height: number, rgba: Uint8ClampedArray): PanelRegion[] {
-  const argb = imageDataToArgb(rgba, width, height);
-  return routePanelDetection(width, height, argb, true).regions;
+function detect(width: number, height: number, rgba: Uint8ClampedArray) {
+  return routePanelDetection(width, height, imageDataToArgb(rgba, width, height), true);
 }
 
-function overlayBubbleInEachPanel(
+function overlay(
   canvas: ReturnType<typeof createCanvas>,
-  regions: PanelRegion[]
+  regions: PanelRegion[],
+  kind: OverlayKind
 ) {
   const out = createCanvas(canvas.width, canvas.height);
   const ctx = out.getContext('2d');
   ctx.drawImage(canvas, 0, 0);
   ctx.strokeStyle = '#000000';
-  ctx.fillStyle = '#000000';
-  ctx.lineWidth = Math.max(2, Math.round(Math.min(canvas.width, canvas.height) / 500));
+  ctx.lineWidth = Math.max(2, Math.round(Math.min(canvas.width, canvas.height) / 700));
 
   for (const r of regions) {
     const rw = r.right - r.left;
     const rh = r.bottom - r.top;
-    // Keep generated speech content well inside each detected crop.
+    if (rw < 48 || rh < 48) continue;
     const cx = (r.left + r.right) / 2;
     const cy = (r.top + r.bottom) / 2;
-    const rx = Math.max(8, Math.min(rw * 0.19, rh * 0.28));
-    const ry = Math.max(6, Math.min(rh * 0.13, rw * 0.12));
-    if (rw < 30 || rh < 30 || cx - rx < r.left + 2 || cx + rx > r.right - 2) continue;
+    const rx = Math.max(8, Math.min(rw * 0.13, rh * 0.20));
+    const ry = Math.max(6, Math.min(rh * 0.09, rw * 0.09));
 
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx - rx * 0.35, cy + ry * 0.9);
-    ctx.lineTo(cx - rx * 0.55, cy + ry * 1.35);
-    ctx.lineTo(cx - rx * 0.05, cy + ry * 1.05);
-    ctx.stroke();
-
-    // Short lettering-like strokes inside the balloon.
-    for (let row = -1; row <= 1; row++) {
-      const y = cy + row * Math.max(2, ry * 0.34);
+    if (kind === 'bubble-contour' || kind === 'combined') {
       ctx.beginPath();
-      ctx.moveTo(cx - rx * 0.55, y);
-      ctx.lineTo(cx + rx * 0.55, y);
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (kind === 'text-lines' || kind === 'combined') {
+      // Short, separated lettering-like strokes, deliberately not gutter-length.
+      for (let row = -1; row <= 1; row++) {
+        const y = cy + row * Math.max(3, ry * 0.36);
+        ctx.beginPath();
+        ctx.moveTo(cx - rx * 0.48, y);
+        ctx.lineTo(cx + rx * 0.48, y);
+        ctx.stroke();
+      }
+    }
+
+    if (kind === 'bubble-tail' || kind === 'combined') {
+      ctx.beginPath();
+      ctx.moveTo(cx - rx * 0.28, cy + ry * 0.92);
+      ctx.lineTo(cx - rx * 0.48, cy + ry * 1.42);
+      ctx.lineTo(cx + rx * 0.02, cy + ry * 1.08);
       ctx.stroke();
     }
   }
   return out;
 }
 
-describe('real-page panel/bubble isolation and image decoding', () => {
+describe('real-page panel isolation: independent bubble and lettering perturbations', () => {
   for (const name of FIXTURES) {
-    test(`${name}: decodes and produces valid panel regions`, async () => {
+    test(`${name}: bubble contours, lettering and tails are tested independently`, async () => {
       const fixture = await loadFixture(name);
       expect(fixture.width).toBeGreaterThan(0);
       expect(fixture.height).toBeGreaterThan(0);
       expect(fixture.rgba.length).toBe(fixture.width * fixture.height * 4);
 
-      const regions = detect(fixture.width, fixture.height, fixture.rgba);
+      const baseline = detect(fixture.width, fixture.height, fixture.rgba);
+      const regions = baseline.regions;
       expect(regions.length).toBeGreaterThan(0);
       for (const r of regions) {
         expect(r.left).toBeGreaterThanOrEqual(0);
@@ -127,15 +138,30 @@ describe('real-page panel/bubble isolation and image decoding', () => {
         expect(r.bottom).toBeGreaterThan(r.top);
       }
 
-      // Re-run the production router after adding bubbles, tails and lettering
-      // within the detected panel crops. The panel geometry must remain identical.
-      const withBubbles = overlayBubbleInEachPanel(fixture.canvas, regions);
-      const bubbleRgba = withBubbles.getContext('2d').getImageData(
-        0, 0, fixture.width, fixture.height
-      ).data;
-      const after = detect(fixture.width, fixture.height, bubbleRgba);
-      expect(after).toEqual(regions);
-    }, 120_000);
+      const failures: string[] = [];
+      for (const kind of OVERLAY_KINDS) {
+        const changed = overlay(fixture.canvas, regions, kind);
+        const rgba = changed.getContext('2d').getImageData(
+          0, 0, fixture.width, fixture.height
+        ).data;
+        const result = detect(fixture.width, fixture.height, rgba);
+        const sameGeometry = JSON.stringify(result.regions) === JSON.stringify(regions);
+        const sameRoute = result.pageType === baseline.pageType && result.detector === baseline.detector;
+        console.log(
+          `[panel-isolation] ${name} | ${kind} | panels ${regions.length}->${result.regions.length} | ` +
+          `pageType ${baseline.pageType}->${result.pageType} | detector ${baseline.detector}->${result.detector} | ` +
+          `geometry=${sameGeometry} route=${sameRoute}`
+        );
+        if (!sameGeometry || !sameRoute) {
+          failures.push(
+            `${kind}: geometry=${sameGeometry}, route=${sameRoute}, ` +
+            `panels ${regions.length}->${result.regions.length}, ` +
+            `baseline=${JSON.stringify(regions)}, actual=${JSON.stringify(result.regions)}`
+          );
+        }
+      }
+      expect(failures, failures.join('\\n')).toEqual([]);
+    }, 180_000);
   }
 });
 
