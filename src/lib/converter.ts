@@ -16,6 +16,7 @@ import {
   renderPreviewCanvasAsync,
   writeBmpBytes,
   writeBookBytesAsync,
+  writeBookBytesFromAsyncPages,
 } from './encoders';
 import { detectTextZoomsFromCanvas, extractBubbleZoomCanvases } from './bubbleDetector';
 import { compressXtcz } from './lz4';
@@ -679,81 +680,66 @@ export async function convertFilesToBytes(
   }
 
   if (kind === 'panel') {
-    const panels = await extractPanelPages(files[0], opts.panelOrder, onProgress);
-    const exportPages: HTMLCanvasElement[] = [];
-    const exportOrientations: ReadingOrientation[] = [];
+    const descriptors = await extractPanelDescriptors(files[0], opts.panelOrder, onProgress);
     let bubbleZoomCount = 0;
     let bubbleStatus: BubbleDetectionStatus = 'idle';
     let detectorFailed = false;
 
-    for (let i = 0; i < panels.length; i++) {
-      const panelOrientation = i === 0 && opts.keepCoverPortrait ? 'Portrait' : opts.orientation;
-      exportPages.push(panels[i]);
-      exportOrientations.push(panelOrientation);
+    async function* exportPages(): AsyncGenerator<{
+      canvas: HTMLCanvasElement;
+      orientation: ReadingOrientation;
+    }> {
+      for (let i = 0; i < descriptors.length; i++) {
+        const panel = await loadPanelDescriptorCanvas(descriptors[i]);
+        const panelOrientation = i === 0 && opts.keepCoverPortrait ? 'Portrait' : opts.orientation;
+        let overlays: HTMLCanvasElement[] = [];
 
-      // The first source page is the cover: keep it intact and do not add bubble zooms.
-      if (i > 0 && opts.includeBubbleZooms && !detectorFailed) {
-        const res = await extractBubbleZoomCanvases(
-          panels[i],
-          opts.outW,
-          opts.outH,
-          panelOrientation,
-          opts.flipClockwise,
-          opts.panelOrder.startsWith('Манга')
-        );
-        if (res.status === 'ready') {
-          bubbleStatus = 'ready';
-          for (const overlay of res.canvases) {
-            exportPages.push(overlay);
-            // Overlay canvas is already rotated to target device dimensions (outW x outH)
-            exportOrientations.push('Portrait');
-            bubbleZoomCount++;
+        // Detect before yielding: the encoder releases the panel canvas immediately after encoding it.
+        if (i > 0 && opts.includeBubbleZooms && !detectorFailed) {
+          const res = await extractBubbleZoomCanvases(
+            panel,
+            opts.outW,
+            opts.outH,
+            panelOrientation,
+            opts.flipClockwise,
+            opts.panelOrder.startsWith('Манга')
+          );
+          if (res.status === 'ready') {
+            bubbleStatus = 'ready';
+            overlays = res.canvases;
+            bubbleZoomCount += overlays.length;
+          } else {
+            bubbleStatus = res.status;
+            detectorFailed = true;
           }
-        } else {
-          bubbleStatus = res.status;
-          detectorFailed = true;
         }
-        onProgress?.(`${i + 1} / ${panels.length} · +${bubbleZoomCount}`);
+
+        yield { canvas: panel, orientation: panelOrientation };
+        for (const overlay of overlays) {
+          // Bubble zoom canvases are already rotated to device dimensions.
+          yield { canvas: overlay, orientation: 'Portrait' };
+        }
+        onProgress?.(`${i + 1} / ${descriptors.length} · +${bubbleZoomCount}`);
       }
     }
 
-    const bytes = await writeBookBytesAsync(
-      exportPages,
+    const bytes = await writeBookBytesFromAsyncPages(
+      exportPages(),
       opts.outW,
       opts.outH,
       opts.mode,
       opts.dither,
       'Fit / white margins',
-      opts.orientation,
       opts.flipClockwise,
-      opts.keepCoverPortrait,
-      onProgress,
-      exportOrientations
+      onProgress
     );
     return {
       bytes,
       fileName,
-      pageCount: exportPages.length,
+      pageCount: descriptors.length + bubbleZoomCount,
       bubbleZoomCount,
       bubbleStatus,
     };
-  }
-
-  if (kind === 'pdf') {
-    const pages = await renderAllPdfPagesToCanvases(files[0], onProgress);
-    const bytes = await writeBookBytesAsync(
-      pages,
-      opts.outW,
-      opts.outH,
-      opts.mode,
-      opts.dither,
-      'Fit / white margins',
-      'Portrait',
-      true,
-      true,
-      onProgress
-    );
-    return { bytes, fileName };
   }
 
   if (kind === 'image') {
