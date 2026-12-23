@@ -186,6 +186,29 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
 
       const baseline = detect(fixture.width, fixture.height, fixture.rgba);
       const regions = baseline.regions;
+      if (baseline.detector.startsWith('screen_ratio_horizontal_fallback_')) {
+        const diagnostic = createCanvas(fixture.width, fixture.height);
+        const diagnosticCtx = diagnostic.getContext('2d');
+        diagnosticCtx.drawImage(fixture.canvas, 0, 0);
+        diagnosticCtx.strokeStyle = '#ff00ff';
+        diagnosticCtx.lineWidth = Math.max(3, Math.round(Math.min(fixture.width, fixture.height) / 250));
+        diagnosticCtx.setLineDash([12, 8]);
+        for (const region of regions.slice(0, -1)) {
+          const y = region.bottom;
+          diagnosticCtx.beginPath();
+          diagnosticCtx.moveTo(0, y);
+          diagnosticCtx.lineTo(fixture.width, y);
+          diagnosticCtx.stroke();
+        }
+        diagnosticCtx.setLineDash([]);
+        await mkdir(DEBUG_DIR, { recursive: true });
+        const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        await writeFile(join(DEBUG_DIR, `${safeName}__fallback-cuts.png`), diagnostic.toBuffer('image/png'));
+        await writeFile(join(DEBUG_DIR, `${safeName}__fallback-cuts.json`), JSON.stringify({
+          fixture: name, width: fixture.width, height: fixture.height,
+          route: baseline.detector, regions, cuts: regions.slice(0, -1).map((region) => region.bottom),
+        }, null, 2));
+      }
       const isDiagnosticPage = /M7_Bleach_Ch278_(11|12|13)\.png$/.test(name);
       const baselineStages = isDiagnosticPage
         ? summarizeStages(fixture.width, fixture.height, fixture.rgba)
