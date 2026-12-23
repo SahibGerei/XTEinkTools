@@ -488,8 +488,9 @@ export function routePanelDetection(
   return { pageType, detector, regions };
 }
 
-export function detectPanelsFromCanvas(src: HTMLCanvasElement, rtl: boolean): HTMLCanvasElement[] {
-  if (src.width < 120 || src.height < 120) return [src];
+export function detectPanelRegionsFromCanvas(src: HTMLCanvasElement, rtl: boolean): PanelRegion[] {
+  const fullPage: PanelRegion = { left: 0, top: 0, right: src.width, bottom: src.height };
+  if (src.width < 120 || src.height < 120) return [fullPage];
 
   const sw = Math.min(src.width, 900);
   const sh = Math.min(src.height, 1600);
@@ -502,21 +503,29 @@ export function detectPanelsFromCanvas(src: HTMLCanvasElement, rtl: boolean): HT
   const argb = imageDataToArgb(img.data, sw, sh);
 
   const { regions } = routePanelDetection(sw, sh, argb, rtl);
-  if (regions.length <= 1) return [src];
+  if (regions.length <= 1) return [fullPage];
 
-  const results: HTMLCanvasElement[] = [];
-  for (const region of regions) {
+  return regions.map((region) => {
     const left = Math.max(0, Math.min(src.width - 1, Math.floor((region.left / sw) * src.width)));
     const top = Math.max(0, Math.min(src.height - 1, Math.floor((region.top / sh) * src.height)));
     const right = Math.max(left + 1, Math.min(src.width, Math.floor((region.right / sw) * src.width)));
     const bottom = Math.max(top + 1, Math.min(src.height, Math.floor((region.bottom / sh) * src.height)));
-    const w = right - left;
-    const h = bottom - top;
+    return { left, top, right, bottom };
+  });
+}
+
+export function detectPanelsFromCanvas(src: HTMLCanvasElement, rtl: boolean): HTMLCanvasElement[] {
+  const regions = detectPanelRegionsFromCanvas(src, rtl);
+  if (regions.length <= 1) return [src];
+  return regions.map((region) => {
+    const width = region.right - region.left;
+    const height = region.bottom - region.top;
     const crop = document.createElement('canvas');
-    crop.width = w;
-    crop.height = h;
-    crop.getContext('2d')!.drawImage(src, left, top, w, h, 0, 0, w, h);
-    results.push(crop);
-  }
-  return results.length > 1 ? results : [src];
+    crop.width = width;
+    crop.height = height;
+    crop.getContext('2d')!.drawImage(
+      src, region.left, region.top, width, height, 0, 0, width, height
+    );
+    return crop;
+  });
 }
