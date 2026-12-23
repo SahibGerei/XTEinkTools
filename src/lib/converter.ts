@@ -353,6 +353,8 @@ export async function extractPanelPages(
     const bytes = new Uint8Array(await file.arrayBuffer());
     const signature = detectArchiveSignature(bytes);
     if (signature === 'rar') {
+      // The signature buffer is no longer needed; avoid retaining a second archive-sized copy.
+      bytes.fill(0);
       const desktopBridge = window.xteinkDesktop;
       if (!desktopBridge) throw new Error('RAR_UNSUPPORTED');
       const extracted = await desktopBridge.extractRarArchive(await file.arrayBuffer());
