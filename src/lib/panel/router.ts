@@ -305,7 +305,7 @@ export function routePanelDetection(
     if (adaptive && adaptive.length >= 2 && assessQuality(width, height, argb, adaptive).accepted) {
       return [adaptive, 'three_band_topology_fallback'];
     }
-    const ratio = screenRatioHorizontalFallback(width, height);
+    const ratio = screenRatioHorizontalFallback(width, height, 800, 480, argb);
     return [ratio, `screen_ratio_horizontal_fallback_${ratio.length}`];
   };
 
