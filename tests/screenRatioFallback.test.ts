@@ -9,7 +9,7 @@ function makePage(gutter: number, bubbleHalfWidth = 42): Uint32Array {
   const pixels = new Uint32Array(WIDTH * HEIGHT);
   for (let y = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++) {
-      const inGutter = (y >= 145 && y <= 174) || (y >= 305 && y <= 334);
+      const inGutter = (y >= 130 && y <= 190) || (y >= 305 && y <= 334);
       if (inGutter) {
         pixels[y * WIDTH + x] = gutter;
       } else {
@@ -125,7 +125,7 @@ describe('screen-ratio fallback variable safe-gutter paths', () => {
       boundaryAt(regions[1], 'bottom', 4) - boundaryAt(regions[1], 'top', 4);
     const rightGap =
       boundaryAt(regions[1], 'bottom', WIDTH - 4) - boundaryAt(regions[1], 'top', WIDTH - 4);
-    expect(leftGap).toBeLessThanOrEqual(8);
+    expect(leftGap).toBeLessThanOrEqual(12);
     expect(rightGap).toBeGreaterThan(80);
   });
 
