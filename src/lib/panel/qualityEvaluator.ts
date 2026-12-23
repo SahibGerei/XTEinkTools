@@ -2,6 +2,29 @@ import type { PanelRegion, Point } from '../types';
 import { assessCoverage } from './coverageGuard';
 import { grayAtArgb } from './utils';
 
+function pointInPolygon(polygon: Point[], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if ((a.y > y) !== (b.y > y)) {
+      const crossingX = ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x;
+      if (x < crossingX) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function distanceToSegment(x: number, y: number, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared === 0
+    ? 0
+    : Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared));
+  return Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy));
+}
+
 export interface QualityAssessment {
   score: number;
   coverage: number;
@@ -113,7 +136,11 @@ export function assessQuality(
   const insideCrop = (x: number, y: number): boolean => {
     for (let i = 0; i < regions.length; i++) {
       const r = regions[i];
-      if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return true;
+      if (r.polygon && r.polygon.length >= 3) {
+        if (pointInPolygon(r.polygon, x, y)) return true;
+      } else if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) {
+        return true;
+      }
     }
     return false;
   };
@@ -121,7 +148,13 @@ export function assessQuality(
     const m = 4;
     for (let i = 0; i < regions.length; i++) {
       const r = regions[i];
-      if (x >= r.left - m && x < r.right + m && y >= r.top - m && y < r.bottom + m) {
+      if (r.polygon && r.polygon.length >= 3) {
+        for (let p = 0; p < r.polygon.length; p++) {
+          const a = r.polygon[p];
+          const b = r.polygon[(p + 1) % r.polygon.length];
+          if (distanceToSegment(x, y, a, b) <= m) return true;
+        }
+      } else if (x >= r.left - m && x < r.right + m && y >= r.top - m && y < r.bottom + m) {
         if (
           Math.abs(x - r.left) <= m ||
           Math.abs(x - r.right) <= m ||
