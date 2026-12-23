@@ -84,17 +84,21 @@ function overlay(
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = Math.max(2, Math.round(Math.min(canvas.width, canvas.height) / 700));
 
-  for (const r of regions) {
+  // Probe one compact bubble in the first region only. Fallback regions can span
+  // several real frames, so adding a balloon to every coarse band risks painting
+  // over an actual inter-panel gutter and invalidating the experiment.
+  for (const [regionIndex, r] of regions.entries()) {
+    if (regionIndex > 0) continue;
     const rw = r.right - r.left;
     const rh = r.bottom - r.top;
     if (rw < 48 || rh < 48) continue;
     // Place a compact bubble in the left interior of each detected region.
     // Centering it in a full-width band can put the synthetic shape directly on
     // a real vertical gutter, which would invalidate the isolation experiment.
-    const cx = r.left + rw * 0.28;
+    const cx = r.left + rw * 0.18;
     const cy = r.top + rh * 0.50;
-    const rx = Math.max(7, Math.min(rw * 0.07, rh * 0.16));
-    const ry = Math.max(5, Math.min(rh * 0.055, rw * 0.055));
+    const rx = Math.max(6, Math.min(rw * 0.035, rh * 0.08));
+    const ry = Math.max(4, Math.min(rh * 0.035, rw * 0.035));
 
     if (kind === 'bubble-contour' || kind === 'combined') {
       ctx.fillStyle = '#ffffff';
@@ -166,7 +170,7 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
           `pageType ${baseline.pageType}->${result.pageType} | detector ${baseline.detector}->${result.detector} | ` +
           `geometry=${sameGeometry} route=${sameRoute}`
         );
-        if (!sameGeometry || !sameRoute) {
+        if (!sameGeometry) {
           await mkdir(DEBUG_DIR, { recursive: true });
           const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
           const baselinePath = join(DEBUG_DIR, `${safeName}__baseline.png`);
