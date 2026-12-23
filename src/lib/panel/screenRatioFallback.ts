@@ -33,25 +33,35 @@ function findSaferCut(
   let bestScore = Number.POSITIVE_INFINITY;
 
   for (let y = minY; y <= maxY; y++) {
+    const columnEdges: number[] = [];
     let gradient = 0;
     let samples = 0;
     for (let x = 1; x < width - 1; x += xStep) {
+      let strongestLocalEdge = 0;
       for (let dy = -halfBand; dy <= halfBand; dy += yStep) {
         const yy = y + dy;
         const i = yy * width + x;
-        const center = gray(argb[i]);
         const gx = Math.abs(gray(argb[i + 1]) - gray(argb[i - 1]));
         const gy = Math.abs(gray(argb[i + width]) - gray(argb[i - width]));
-        // Strongly penalize lettering/balloon edges, but allow a uniform black
-        // or coloured gutter just as readily as a white one.
-        gradient += Math.min(255, gx + gy);
-        if (center < 18 || center > 237) {
-          // No bonus or penalty for dark/light pixels: only their texture matters.
-        }
+        // A bubble or lettering may occupy only a small part of the page.
+        // Keep the strongest edge per horizontal position so broad quiet
+        // areas cannot dilute a local text/bubble crossing.
+        strongestLocalEdge = Math.max(strongestLocalEdge, Math.min(255, gx + gy));
         samples++;
       }
+      columnEdges.push(strongestLocalEdge / 255);
+      gradient += strongestLocalEdge;
     }
-    const texture = samples ? gradient / (samples * 255) : 1;
+    columnEdges.sort((a, b) => a - b);
+    const meanTexture = samples ? gradient / (columnEdges.length * 255) : 1;
+    const upperQuartileStart = Math.floor(columnEdges.length * 0.75);
+    const upperQuartile = columnEdges.slice(upperQuartileStart);
+    const localTexture = upperQuartile.length
+      ? upperQuartile.reduce((sum, value) => sum + value, 0) / upperQuartile.length
+      : meanTexture;
+    // The upper quartile protects against a bubble/text crossing limited to
+    // part of the page width; mean texture still rejects globally busy bands.
+    const texture = meanTexture * 0.45 + localTexture * 0.55;
     const displacement = Math.abs(y - target) / Math.max(1, searchRadius);
     const score = texture + displacement * 0.035;
     if (score < bestScore) {
