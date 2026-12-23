@@ -1,4 +1,6 @@
-import type { PanelRegion } from '../types';
+import type { PanelRegion, Point } from '../types';
+
+const VIRTUAL_MARGIN = 20;
 
 function gray(pixel: number): number {
   return (((pixel >>> 16) & 255) * 299 +
@@ -6,93 +8,179 @@ function gray(pixel: number): number {
     (pixel & 255) * 114) / 1000;
 }
 
-/**
- * Finds a low-detail horizontal corridor near the proportional cut.
- * It deliberately does not prefer white over black: both, and uniform colours,
- * are treated equally. The score is based on local image gradients instead.
- */
-function findSaferCut(
+interface BoundaryPath {
+  points: Point[];
+  averageCost: number;
+}
+
+function buildPaddedGray(
   width: number,
   height: number,
-  argb: Uint32Array | undefined,
+  argb: Uint32Array
+): { width: number; height: number; pixels: Uint8Array } {
+  const paddedWidth = width + VIRTUAL_MARGIN * 2;
+  const paddedHeight = height + VIRTUAL_MARGIN * 2;
+  const pixels = new Uint8Array(paddedWidth * paddedHeight);
+  pixels.fill(255);
+  for (let y = 0; y < height; y++) {
+    const sourceOffset = y * width;
+    const targetOffset = (y + VIRTUAL_MARGIN) * paddedWidth + VIRTUAL_MARGIN;
+    for (let x = 0; x < width; x++) {
+      pixels[targetOffset + x] = gray(argb[sourceOffset + x]);
+    }
+  }
+  return { width: paddedWidth, height: paddedHeight, pixels };
+}
+
+function sampleCost(
+  image: { width: number; height: number; pixels: Uint8Array },
+  x: number,
+  y: number,
+  halfBand: number
+): number {
+  let vertical = 0;
+  let horizontal = 0;
+  let count = 0;
+  for (let dy = -halfBand; dy <= halfBand; dy += 2) {
+    const yy = Math.max(1, Math.min(image.height - 2, y + dy));
+    const xx = Math.max(1, Math.min(image.width - 2, x));
+    const i = yy * image.width + xx;
+    vertical += Math.abs(image.pixels[i + image.width] - image.pixels[i - image.width]);
+    horizontal += Math.abs(image.pixels[i + 1] - image.pixels[i - 1]);
+    count++;
+  }
+  if (count === 0) return 1;
+  // A quiet corridor has little texture in either direction. This is
+  // deliberately colour-agnostic: white, black and uniform coloured gutters
+  // receive the same treatment.
+  return Math.min(1, (vertical * 0.62 + horizontal * 0.38) / (count * 255));
+}
+
+function findCorridorPath(
+  image: { width: number; height: number; pixels: Uint8Array },
+  pageWidth: number,
+  pageHeight: number,
   target: number,
   previous: number,
   next: number
-): number {
-  if (!argb || argb.length < width * height) return target;
+): BoundaryPath | null {
+  const radius = Math.max(16, Math.floor(pageHeight * 0.12));
+  const halfBand = Math.max(5, Math.min(18, Math.floor(pageHeight * 0.018)));
+  const xStep = Math.max(2, Math.floor(pageWidth / 180));
+  const xValues: number[] = [];
+  for (let x = 0; x <= pageWidth; x += xStep) xValues.push(x);
+  if (xValues[xValues.length - 1] !== pageWidth) xValues.push(pageWidth);
 
-  const searchRadius = Math.max(12, Math.floor(height * 0.075));
-  // Evaluate a wider vertical corridor: a cut can cross a tall bubble even
-  // when the exact scanline has few edges. The wider band makes nearby
-  // balloon contours and lettering influence the candidate score.
-  const halfBand = Math.max(8, Math.min(24, Math.floor(height * 0.025)));
-  const xStep = Math.max(1, Math.floor(width / 180));
-  const yStep = Math.max(1, Math.floor(halfBand / 2));
-  const minY = Math.max(previous + Math.floor(height * 0.12), target - searchRadius, halfBand + 1);
-  const maxY = Math.min(next - Math.floor(height * 0.12), target + searchRadius, height - halfBand - 1);
-  if (minY > maxY) return target;
+  const minPageY = Math.max(previous + Math.floor(pageHeight * 0.10), target - radius);
+  const maxPageY = Math.min(next - Math.floor(pageHeight * 0.10), target + radius);
+  if (minPageY > maxPageY) return null;
 
-  let bestY = target;
-  let bestScore = Number.POSITIVE_INFINITY;
+  const minY = minPageY + VIRTUAL_MARGIN;
+  const maxY = maxPageY + VIRTUAL_MARGIN;
+  const stateCount = maxY - minY + 1;
+  const pathCount = xValues.length;
+  const costs: Float64Array[] = [];
+  const parents: Int16Array[] = [];
+  const maxDrift = Math.max(2, Math.min(5, Math.floor(xStep * 0.75)));
 
-  for (let y = minY; y <= maxY; y++) {
-    const columnEdges: number[] = [];
-    let gradient = 0;
-    let samples = 0;
-    for (let x = 1; x < width - 1; x += xStep) {
-      let strongestLocalEdge = 0;
-      for (let dy = -halfBand; dy <= halfBand; dy += yStep) {
-        const yy = y + dy;
-        const i = yy * width + x;
-        const gx = Math.abs(gray(argb[i + 1]) - gray(argb[i - 1]));
-        const gy = Math.abs(gray(argb[i + width]) - gray(argb[i - width]));
-        // A bubble or lettering may occupy only a small part of the page.
-        // Keep the strongest edge per horizontal position so broad quiet
-        // areas cannot dilute a local text/bubble crossing.
-        strongestLocalEdge = Math.max(strongestLocalEdge, Math.min(255, gx + gy));
-        samples++;
+  for (let xi = 0; xi < pathCount; xi++) {
+    const row = new Float64Array(stateCount);
+    row.fill(Number.POSITIVE_INFINITY);
+    const parent = new Int16Array(stateCount);
+    parent.fill(-1);
+    const x = xValues[xi] + VIRTUAL_MARGIN;
+
+    for (let yi = 0; yi < stateCount; yi++) {
+      const y = minY + yi;
+      const local = sampleCost(image, x, y, halfBand);
+      const displacement = Math.abs(y - (target + VIRTUAL_MARGIN)) / Math.max(1, radius);
+      const bias = displacement * 0.006;
+
+      if (xi === 0) {
+        row[yi] = local + bias;
+        continue;
       }
-      columnEdges.push(strongestLocalEdge / 255);
-      gradient += strongestLocalEdge;
-    }
-    const meanTexture = samples ? gradient / (columnEdges.length * 255) : 1;
-    const sortedEdges = [...columnEdges].sort((a, b) => a - b);
-    const upperQuartileStart = Math.floor(sortedEdges.length * 0.75);
-    const upperQuartile = sortedEdges.slice(upperQuartileStart);
-    const upperQuartileTexture = upperQuartile.length
-      ? upperQuartile.reduce((sum, value) => sum + value, 0) / upperQuartile.length
-      : meanTexture;
 
-    // Score the busiest short horizontal span as well as the page-wide mean.
-    // This catches a bubble/text crossing confined to a narrow part of the page,
-    // which a page-wide average or upper quartile can still dilute.
-    const localWindowSize = Math.max(3, Math.ceil(columnEdges.length * 0.03));
-    let localTexture = 0;
-    let windowSum = columnEdges
-      .slice(0, localWindowSize)
-      .reduce((sum, value) => sum + value, 0);
-    localTexture = windowSum / localWindowSize;
-    for (let start = 1; start <= columnEdges.length - localWindowSize; start++) {
-      windowSum += columnEdges[start + localWindowSize - 1] - columnEdges[start - 1];
-      localTexture = Math.max(localTexture, windowSum / localWindowSize);
+      const prior = costs[xi - 1];
+      let best = Number.POSITIVE_INFINITY;
+      let bestParent = -1;
+      const from = Math.max(0, yi - maxDrift);
+      const to = Math.min(stateCount - 1, yi + maxDrift);
+      for (let pi = from; pi <= to; pi++) {
+        const delta = yi - pi;
+        const transition = Math.abs(delta) * 0.012 + delta * delta * 0.0015;
+        const candidate = prior[pi] + transition;
+        if (candidate < best) {
+          best = candidate;
+          bestParent = pi;
+        }
+      }
+      row[yi] = best + local + bias;
+      parent[yi] = bestParent;
     }
+    costs.push(row);
+    parents.push(parent);
+  }
 
-    const texture = meanTexture * 0.1 +
-      upperQuartileTexture * 0.2 +
-      localTexture * 0.7;
-    const displacement = Math.abs(y - target) / Math.max(1, searchRadius);
-    // A local text/bubble crossing must outweigh the small preference for
-    // staying near the proportional target. Keep the displacement term weak
-    // enough that a genuinely quieter neighbouring corridor can win.
-    const score = texture + displacement * 0.008;
-    if (score < bestScore) {
-      bestScore = score;
-      bestY = y;
+  const last = costs[pathCount - 1];
+  let bestIndex = 0;
+  let bestValue = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < stateCount; i++) {
+    if (last[i] < bestValue) {
+      bestValue = last[i];
+      bestIndex = i;
     }
   }
-  return bestY;
+
+  const path: Point[] = new Array(pathCount);
+  let index = bestIndex;
+  for (let xi = pathCount - 1; xi >= 0; xi--) {
+    path[xi] = { x: xValues[xi], y: minY + index - VIRTUAL_MARGIN };
+    if (xi > 0) {
+      const parent = parents[xi][index];
+      if (parent < 0) return null;
+      index = parent;
+    }
+  }
+
+  return {
+    points: path,
+    averageCost: bestValue / pathCount,
+  };
 }
 
+function horizontalCost(
+  image: { width: number; height: number; pixels: Uint8Array },
+  pageWidth: number,
+  target: number
+): number {
+  const xStep = Math.max(2, Math.floor(pageWidth / 180));
+  const y = target + VIRTUAL_MARGIN;
+  let total = 0;
+  let count = 0;
+  for (let x = 0; x <= pageWidth; x += xStep) {
+    total += sampleCost(image, x + VIRTUAL_MARGIN, y, 8);
+    count++;
+  }
+  return count ? total / count : 1;
+}
+
+function polygonBounds(points: Point[]): Pick<PanelRegion, 'left' | 'top' | 'right' | 'bottom'> {
+  return {
+    left: Math.max(0, Math.floor(Math.min(...points.map((p) => p.x)))),
+    top: Math.max(0, Math.floor(Math.min(...points.map((p) => p.y)))),
+    right: Math.max(1, Math.ceil(Math.max(...points.map((p) => p.x)))),
+    bottom: Math.max(1, Math.ceil(Math.max(...points.map((p) => p.y)))),
+  };
+}
+
+/**
+ * Experimental fallback: trace a low-texture corridor as a variable path
+ * instead of forcing every separator to be a horizontal line.
+ *
+ * A virtual 20 px white frame is added only to the analysis buffer. It is not
+ * included in the returned panel geometry or in the source image.
+ */
 export function screenRatioHorizontalFallback(
   pageWidth: number,
   pageHeight: number,
@@ -104,27 +192,61 @@ export function screenRatioHorizontalFallback(
   const estimated = Math.round((pageHeight * screenAspect) / pageWidth);
   const count = Math.max(3, Math.min(4, estimated));
 
-  const cuts = [0];
-  for (let i = 1; i < count; i++) {
-    const target = Math.floor((pageHeight * i) / count);
-    cuts.push(findSaferCut(
-      pageWidth,
-      pageHeight,
-      argb,
-      target,
-      cuts[cuts.length - 1],
-      Math.floor((pageHeight * (i + 1)) / count)
-    ));
-  }
-  cuts.push(pageHeight);
-
-  const regions: PanelRegion[] = [];
-  for (let i = 0; i < count; i++) {
-    regions.push({
+  if (!argb || argb.length < pageWidth * pageHeight) {
+    const cuts = Array.from({ length: count + 1 }, (_, i) => Math.floor((pageHeight * i) / count));
+    return Array.from({ length: count }, (_, i) => ({
       left: 0,
       top: cuts[i],
       right: pageWidth,
       bottom: cuts[i + 1],
+    }));
+  }
+
+  const image = buildPaddedGray(pageWidth, pageHeight, argb);
+  const boundaries: Point[][] = [];
+  boundaries.push([{ x: 0, y: 0 }, { x: pageWidth, y: 0 }]);
+
+  for (let i = 1; i < count; i++) {
+    const target = Math.floor((pageHeight * i) / count);
+    const previousTarget = Math.floor((pageHeight * (i - 1)) / count);
+    const nextTarget = Math.floor((pageHeight * (i + 1)) / count);
+    const candidate = findCorridorPath(
+      image,
+      pageWidth,
+      pageHeight,
+      target,
+      previousTarget,
+      nextTarget
+    );
+
+    if (!candidate) {
+      boundaries.push([{ x: 0, y: target }, { x: pageWidth, y: target }]);
+      continue;
+    }
+
+    // Prefer a traced path only when it improves on the straight separator.
+    // This keeps clean horizontal gutters stable and avoids needless warping.
+    const straight = horizontalCost(image, pageWidth, target);
+    const usePath = candidate.averageCost + 0.004 < straight;
+    boundaries.push(usePath
+      ? candidate.points
+      : [{ x: 0, y: target }, { x: pageWidth, y: target }]);
+  }
+
+  boundaries.push([{ x: 0, y: pageHeight }, { x: pageWidth, y: pageHeight }]);
+
+  const regions: PanelRegion[] = [];
+  for (let i = 0; i < count; i++) {
+    const top = boundaries[i];
+    const bottom = boundaries[i + 1];
+    const polygon = [
+      ...top.map((p) => ({ x: p.x, y: p.y })),
+      ...bottom.slice().reverse().map((p) => ({ x: p.x, y: p.y })),
+    ];
+    const bounds = polygonBounds(polygon);
+    regions.push({
+      ...bounds,
+      polygon,
     });
   }
   return regions;
