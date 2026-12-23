@@ -407,7 +407,6 @@ export function App() {
       cacheKey: string,
       cacheRef: React.MutableRefObject<{ key: string; thumbnails: string[] } | null>,
       setter: React.Dispatch<React.SetStateAction<string[]>>,
-      isCancelled: boolean,
       renderOpts: ConversionOptions
     ) => {
       let next =
@@ -423,13 +422,12 @@ export function App() {
 
       let idx = first;
       const pump = async () => {
-        if (isCancelled) return;
+        if (cancelled) return;
         let processed = 0;
         while (idx <= last && processed < 2) {
           if (!next[idx]) {
             const cached =
-              activePanelCanvasRef.current?.key === cacheKey.split(':').slice(0, 2).join(':') &&
-              activePanelCanvasRef.current.index === idx
+              activePanelCanvasRef.current?.index === idx
                 ? activePanelCanvasRef.current.canvas
                 : null;
             const canvas = cached ?? await loadPanelDescriptorCanvas(descriptors[idx]);
@@ -530,7 +528,6 @@ export function App() {
             thumbKey,
             panelThumbsRef,
             setPanelThumbnails,
-            cancelled,
             opts
           );
 
