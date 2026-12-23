@@ -42,6 +42,14 @@ jobs:
         env:
           XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
         run: bun run test:real-page-panel-bubble-isolation
+      - name: Upload panel isolation debug images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel-isolation-debug
+          path: panel-isolation-debug/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Build single-file portable EXE
         run: bun run desktop:dist
       - name: Verify portable EXE and bundled 7-Zip runtime
