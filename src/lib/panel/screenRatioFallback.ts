@@ -68,8 +68,12 @@ function findCorridorPath(
   const halfBand = Math.max(5, Math.min(18, Math.floor(pageHeight * 0.018)));
   const xStep = Math.max(2, Math.floor(pageWidth / 180));
   const xValues: number[] = [];
-  for (let x = 0; x <= pageWidth; x += xStep) xValues.push(x);
-  if (xValues[xValues.length - 1] !== pageWidth) xValues.push(pageWidth);
+  for (let x = -VIRTUAL_MARGIN; x <= pageWidth + VIRTUAL_MARGIN; x += xStep) {
+    xValues.push(x);
+  }
+  if (!xValues.includes(0)) xValues.push(0);
+  if (!xValues.includes(pageWidth)) xValues.push(pageWidth);
+  xValues.sort((a, b) => a - b);
 
   const minPageY = Math.max(previous + Math.floor(pageHeight * 0.10), target - radius);
   const maxPageY = Math.min(next - Math.floor(pageHeight * 0.10), target + radius);
@@ -144,7 +148,7 @@ function findCorridorPath(
   }
 
   return {
-    points: path,
+    points: path.filter((point) => point.x >= 0 && point.x <= pageWidth),
     averageCost: bestValue / pathCount,
   };
 }
