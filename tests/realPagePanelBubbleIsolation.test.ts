@@ -5,8 +5,10 @@ import { imageDataToArgb } from '../src/lib/panel/utils';
 import type { PanelRegion } from '../src/lib/types';
 
 // Pin the fixture repository to an immutable commit so CI results are reproducible.
-const FIXTURE_BASE =
-  'https://raw.githubusercontent.com/SahibGerei/XTEinkTools-test-data/e7c3f036367374c8a9c27941ae7d7b283ff94bb6/public/samples/';
+const FIXTURE_API_BASE =
+  'https://api.github.com/repos/SahibGerei/XTEinkTools-test-data/contents/public/samples/';
+const FIXTURE_COMMIT = 'e7c3f036367374c8a9c27941ae7d7b283ff94bb6';
+const FIXTURE_TOKEN = process.env.XTEINK_TEST_DATA_TOKEN;
 
 const FIXTURES = [
   // Approved page regressions used during detector development.
@@ -32,7 +34,22 @@ const FIXTURES = [
 const downloads: Buffer[] = [];
 
 async function loadFixture(name: string) {
-  const response = await fetch(FIXTURE_BASE + encodeURIComponent(name));
+  if (!FIXTURE_TOKEN) {
+    throw new Error(
+      'XTEINK_TEST_DATA_TOKEN is required: XTEinkTools-test-data is private. ' +
+      'Add a fine-grained read-only token as the XTEINK_TEST_DATA_TOKEN Actions secret.'
+    );
+  }
+  const response = await fetch(
+    FIXTURE_API_BASE + encodeURIComponent(name) + `?ref=${FIXTURE_COMMIT}`,
+    {
+      headers: {
+        Authorization: `Bearer ${FIXTURE_TOKEN}`,
+        Accept: 'application/vnd.github.raw',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+    }
+  );
   if (!response.ok) throw new Error(`Fixture download failed: ${name} (HTTP ${response.status})`);
   const bytes = Buffer.from(await response.arrayBuffer());
   downloads.push(bytes);
