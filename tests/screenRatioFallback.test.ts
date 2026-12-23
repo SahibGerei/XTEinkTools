@@ -4,7 +4,7 @@ import { screenRatioHorizontalFallback } from '../src/lib/panel/screenRatioFallb
 const WIDTH = 320;
 const HEIGHT = 480;
 
-function makePage(gutter: number): Uint32Array {
+function makePage(gutter: number, bubbleHalfWidth = 42): Uint32Array {
   const pixels = new Uint32Array(WIDTH * HEIGHT);
   // Textured panel artwork: repeated fine strokes create many candidate edges.
   for (let y = 0; y < HEIGHT; y++) {
@@ -25,8 +25,8 @@ function makePage(gutter: number): Uint32Array {
   const cx = 160;
   const cy = 160;
   for (let y = cy - 15; y <= cy + 15; y++) {
-    for (let x = cx - 42; x <= cx + 42; x++) {
-      const dx = (x - cx) / 42;
+    for (let x = cx - bubbleHalfWidth; x <= cx + bubbleHalfWidth; x++) {
+      const dx = (x - cx) / bubbleHalfWidth;
       const dy = (y - cy) / 15;
       if (dx * dx + dy * dy <= 1 && Math.abs(dx * dx + dy * dy - 1) < 0.12) {
         pixels[y * WIDTH + x] = 0xff101010;
@@ -35,7 +35,7 @@ function makePage(gutter: number): Uint32Array {
   }
   for (let row = -1; row <= 1; row++) {
     const y = cy + row * 5;
-    for (let x = cx - 20; x <= cx + 20; x++) pixels[y * WIDTH + x] = 0xff101010;
+    for (let x = cx - Math.max(5, Math.floor(bubbleHalfWidth * 0.48)); x <= cx + Math.max(5, Math.floor(bubbleHalfWidth * 0.48)); x++) pixels[y * WIDTH + x] = 0xff101010;
   }
   return pixels;
 }
@@ -56,6 +56,15 @@ describe('screen-ratio fallback safe gutter search', () => {
     expect(secondCut).toBeLessThanOrEqual(334);
     expect(regions[0].top).toBe(0);
     expect(regions[2].bottom).toBe(HEIGHT);
+  });
+
+  test('avoids a narrow localized bubble instead of diluting it across the page width', () => {
+    const regions = screenRatioHorizontalFallback(WIDTH, HEIGHT, 800, 480, makePage(0xffffffff, 13));
+    const firstCut = regions[0].bottom;
+    expect(firstCut).not.toBeGreaterThanOrEqual(157);
+    expect(firstCut).not.toBeLessThanOrEqual(163);
+    expect(firstCut).toBeGreaterThanOrEqual(145);
+    expect(firstCut).toBeLessThanOrEqual(174);
   });
 
   test('keeps proportional cuts when image pixels are unavailable', () => {
