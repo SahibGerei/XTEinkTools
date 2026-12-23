@@ -1,9 +1,23 @@
-import type { PanelRegion } from '../types';
+import type { PanelRegion, Point } from '../types';
 
 export interface CoverageAssessment {
   coverage: number;
   largestHole: number;
   accepted: boolean;
+}
+
+function containsPoint(polygon: Point[], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    const crosses = (a.y > y) !== (b.y > y);
+    if (crosses) {
+      const crossingX = ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x;
+      if (x < crossingX) inside = !inside;
+    }
+  }
+  return inside;
 }
 
 export function assessCoverage(
@@ -30,7 +44,12 @@ export function assessCoverage(
 
     for (let y = top; y < bottom; y++) {
       for (let x = left; x < right; x++) {
-        covered[y * columns + x] = 1;
+        const sampleX = ((x + 0.5) * width) / columns;
+        const sampleY = ((y + 0.5) * height) / rows;
+        const inside = region.polygon && region.polygon.length >= 3
+          ? containsPoint(region.polygon, sampleX, sampleY)
+          : sampleX >= cl && sampleX < cr && sampleY >= ct && sampleY < cb;
+        if (inside) covered[y * columns + x] = 1;
       }
     }
   }
@@ -79,6 +98,7 @@ export function assessCoverage(
         }
         if (py + 1 < y1 && !covered[p + columns] && !visited[p + columns]) {
           visited[p + columns] = 1;
+          queue[p + columns] = 1;
           queue[tail++] = p + columns;
         }
       }
