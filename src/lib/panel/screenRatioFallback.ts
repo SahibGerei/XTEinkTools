@@ -152,9 +152,23 @@ function findCorridorPath(
     }
   }
 
+  const pagePath = path.filter((point) => point.x >= 0 && point.x <= pageWidth);
+  let pageTexture = 0;
+  for (const point of pagePath) {
+    pageTexture += sampleCost(
+      image,
+      point.x + VIRTUAL_MARGIN,
+      point.y + VIRTUAL_MARGIN,
+      halfBand
+    );
+  }
+
   return {
-    points: path.filter((point) => point.x >= 0 && point.x <= pageWidth),
-    averageCost: bestValue / pathCount,
+    points: pagePath,
+    // Compare only pixels belonging to the source page. The white virtual
+    // margin guides path entry/exit but must not make a path look artificially
+    // better merely because it includes blank samples outside the page.
+    averageCost: pagePath.length ? pageTexture / pagePath.length : 1,
   };
 }
 
