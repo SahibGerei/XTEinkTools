@@ -14,7 +14,8 @@
     "desktop:dev": "concurrently -k \"vite --host 127.0.0.1 --port 3000\" \"wait-on http://127.0.0.1:3000 && electron .\"",
     "desktop:dist": "bun run build && electron-builder --win portable --x64 --publish never",
     "test:panel-bubble-isolation": "bun test tests/panelBubbleIsolation.test.ts",
-    "test:real-page-panel-bubble-isolation": "bun test tests/realPagePanelBubbleIsolation.test.ts"
+    "test:real-page-panel-bubble-isolation": "bun test tests/realPagePanelBubbleIsolation.test.ts",
+    "test:screen-ratio-fallback": "bun test tests/screenRatioFallback.test.ts"
   },
   "dependencies": {
     "@types/spark-md5": "^3.0.5",
