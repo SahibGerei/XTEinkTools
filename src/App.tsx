@@ -353,6 +353,7 @@ export function App() {
     const thumbTimers: number[] = [];
     const streamLightThumbnails = (
       pages: HTMLCanvasElement[],
+      activeIndex: number,
       cacheKey: string,
       cacheRef: React.MutableRefObject<{ key: string; thumbnails: string[] } | null>,
       setter: React.Dispatch<React.SetStateAction<string[]>>
@@ -360,21 +361,27 @@ export function App() {
       let next: string[];
       if (cacheRef.current?.key === cacheKey && cacheRef.current.thumbnails.length === pages.length) {
         next = cacheRef.current.thumbnails;
-        setter([...next]);
       } else {
         next = new Array<string>(pages.length).fill('');
-        cacheRef.current = { key: cacheKey, thumbnails: next };
-        setter([...next]);
       }
 
-      let idx = next.findIndex((item) => !item);
-      if (idx === -1) return;
+      // Keep only a small neighborhood around the active item in memory.
+      // Distant items remain selectable and are rendered when the user navigates to them.
+      const RADIUS = 4;
+      const first = Math.max(0, activeIndex - RADIUS);
+      const last = Math.min(pages.length - 1, activeIndex + RADIUS);
+      for (let i = 0; i < next.length; i++) {
+        if (i < first || i > last) next[i] = '';
+      }
+      cacheRef.current = { key: cacheKey, thumbnails: next };
+      setter([...next]);
 
-      const BATCH_SIZE = 6;
+      let idx = first;
+      const BATCH_SIZE = 3;
       const pump = () => {
         if (cancelled) return;
         let processed = 0;
-        while (idx < pages.length && processed < BATCH_SIZE) {
+        while (idx <= last && processed < BATCH_SIZE) {
           if (!next[idx]) {
             next[idx] = renderLightThumbnail(pages[idx], idx, opts);
             processed++;
@@ -383,10 +390,8 @@ export function App() {
         }
         cacheRef.current = { key: cacheKey, thumbnails: next };
         setter([...next]);
-        while (idx < pages.length && next[idx]) idx++;
-        if (idx < pages.length) {
-          thumbTimers.push(window.setTimeout(pump, 16));
-        }
+        while (idx <= last && next[idx]) idx++;
+        if (idx <= last) thumbTimers.push(window.setTimeout(pump, 16));
       };
       thumbTimers.push(window.setTimeout(pump, 0));
     };
@@ -420,7 +425,7 @@ export function App() {
 
           // 2) Stream lightweight undithered thumbnails in background
           const thumbKey = `${fileKey}:${split}:${orientation}:${flipClockwise}:${keepCoverPortrait}`;
-          streamLightThumbnails(splitPages, thumbKey, comicThumbsRef, setComicThumbnails);
+          streamLightThumbnails(splitPages, clampedIdx, thumbKey, comicThumbsRef, setComicThumbnails);
         } else if (selectedTool.kind === 'panel') {
           const panelKey = `${fileKey}:${panelOrder}`;
           let rawPanels =
@@ -455,7 +460,7 @@ export function App() {
 
           // 2) Stream lightweight undithered thumbnails in background
           const thumbKey = `${panelKey}:${orientation}:${flipClockwise}:${keepCoverPortrait}`;
-          streamLightThumbnails(rawPanels, thumbKey, panelThumbsRef, setPanelThumbnails);
+          streamLightThumbnails(rawPanels, clampedIdx, thumbKey, panelThumbsRef, setPanelThumbnails);
 
           // The cover is intentionally not analyzed for speech bubbles.
           if (clampedIdx === 0) {
