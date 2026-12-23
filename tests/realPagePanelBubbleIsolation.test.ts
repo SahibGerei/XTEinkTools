@@ -153,13 +153,26 @@ function summarizeStages(width: number, height: number, rgba: Uint8ClampedArray)
   const rowLocal = detectRowLocal(width, height, argb, true);
   const merged = rowLocal ? mergeHorizontalBands(width, height, rowLocal) : null;
   const topology = detectTopologyContact(width, height, argb, true);
+  const summarize = (regions: ReturnType<typeof detectTopologyContact> | null) => {
+    if (!regions?.length) return { count: 0, boxes: [], quality: null };
+    const quality = assessQuality(width, height, argb, regions);
+    return {
+      count: regions.length,
+      boxes: regions.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })),
+      quality: {
+        score: Number(quality.score.toFixed(3)),
+        accepted: quality.accepted,
+        coverage: Number(quality.coverage.toFixed(3)),
+        boundaryContinuity: Number(quality.boundaryContinuity.toFixed(3)),
+        readability: Number(quality.readability.toFixed(3)),
+        reasons: quality.reasons,
+      },
+    };
+  };
   return {
-    rowLocal,
-    merged,
-    topology,
-    rowLocalQuality: rowLocal ? assessQuality(width, height, argb, rowLocal) : null,
-    mergedQuality: merged ? assessQuality(width, height, argb, merged) : null,
-    topologyQuality: topology.length ? assessQuality(width, height, argb, topology) : null,
+    rowLocal: summarize(rowLocal),
+    merged: summarize(merged),
+    topology: summarize(topology),
   };
 }
 
@@ -173,7 +186,7 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
 
       const baseline = detect(fixture.width, fixture.height, fixture.rgba);
       const regions = baseline.regions;
-      const isDiagnosticPage = /M7_Bleach_Ch278_(11|12|13)\\.png$/.test(name);
+      const isDiagnosticPage = /M7_Bleach_Ch278_(11|12|13)\.png$/.test(name);
       const baselineStages = isDiagnosticPage
         ? summarizeStages(fixture.width, fixture.height, fixture.rgba)
         : null;
@@ -202,7 +215,7 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
         const result = detect(fixture.width, fixture.height, rgba);
         const sameGeometry = JSON.stringify(result.regions) === JSON.stringify(regions);
         const sameRoute = result.pageType === baseline.pageType && result.detector === baseline.detector;
-        if (isDiagnosticPage && !sameGeometry) {
+        if (isDiagnosticPage) {
           const changedStages = summarizeStages(fixture.width, fixture.height, rgba);
           console.log(
             `[panel-stage-variant] ${name} | overlay=${kind} | route=${result.detector} | ` +
