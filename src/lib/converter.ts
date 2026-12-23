@@ -325,21 +325,66 @@ export async function extractPanelPages(
   const lower = file.name.toLowerCase();
   const isArchive =
     lower.endsWith('.cbz') || lower.endsWith('.zip') || lower.endsWith('.cbr') || lower.endsWith('.rar');
-  const sourcePages = isArchive
-    ? await extractArchiveImages(file)
-    : [await decodeImageBlobToCanvas(file)];
   const rtl = panelOrder.startsWith('Манга');
   const panels: HTMLCanvasElement[] = [];
-  if (sourcePages.length > 0) {
-    // Preserve the cover as one complete page; panel detection starts on page 2.
-    panels.push(sourcePages[0]);
-    onProgress?.(`1 / ${sourcePages.length} · 1 (обложка)`);
+  let pageCount = 0;
+
+  // Decode and analyze one source page at a time. Keeping every full-size source
+  // canvas alongside all detected panel crops caused a large transient RAM spike.
+  const appendPage = async (source: HTMLCanvasElement) => {
+    pageCount++;
+    if (pageCount === 1) {
+      // Preserve the cover as one complete page; panel detection starts on page 2.
+      panels.push(source);
+      onProgress?.(`1 / ? · 1 (обложка)`);
+      return;
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    const detected = detectPanelsFromCanvas(source, rtl);
+    panels.push(...detected);
+    onProgress?.(`${pageCount} / ? · ${panels.length}`);
+  };
+
+  if (!isArchive) {
+    await appendPage(await decodeImageBlobToCanvas(file));
+  } else {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const signature = detectArchiveSignature(bytes);
+    if (signature === 'rar') {
+      const desktopBridge = window.xteinkDesktop;
+      if (!desktopBridge) throw new Error('RAR_UNSUPPORTED');
+      const extracted = await desktopBridge.extractRarArchive(await file.arrayBuffer());
+      for (let i = 0; i < extracted.length; i++) {
+        const entry = extracted[i];
+        if (!isImagePath(entry.name)) continue;
+        try {
+          await appendPage(await decodeImageBlobToCanvas(new Blob([entry.data])));
+        } catch {
+          // Ignore unsupported or damaged image entries, matching CBZ handling.
+        } finally {
+          // Release the native extraction buffer as soon as its page is decoded.
+          entry.data = new ArrayBuffer(0);
+        }
+      }
+    } else if (signature === 'zip') {
+      const zip = await JSZip.loadAsync(bytes);
+      const entries = Object.values(zip.files)
+        .filter((entry) => !entry.dir && !entry.name.startsWith('__MACOSX/') && isImagePath(entry.name))
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      for (const entry of entries) {
+        try {
+          const blob = await entry.async('blob');
+          await appendPage(await decodeImageBlobToCanvas(blob));
+        } catch {
+          // Skip unreadable entries inside the archive.
+        }
+      }
+    } else {
+      throw new Error('INVALID_ARCHIVE');
+    }
   }
-  for (let i = 1; i < sourcePages.length; i++) {
-    await new Promise((r) => setTimeout(r, 0));
-    panels.push(...detectPanelsFromCanvas(sourcePages[i], rtl));
-    onProgress?.(`${i + 1} / ${sourcePages.length} · ${panels.length}`);
-  }
+
+  if (pageCount === 0 || panels.length === 0) throw new Error('NO_IMAGES_IN_ARCHIVE');
   return panels;
 }
 
