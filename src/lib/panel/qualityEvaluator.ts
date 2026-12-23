@@ -136,9 +136,10 @@ export function assessQuality(
   const insideCrop = (x: number, y: number): boolean => {
     for (let i = 0; i < regions.length; i++) {
       const r = regions[i];
+      if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) continue;
       if (r.polygon && r.polygon.length >= 3) {
         if (pointInPolygon(r.polygon, x, y)) return true;
-      } else if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) {
+      } else {
         return true;
       }
     }
@@ -148,21 +149,22 @@ export function assessQuality(
     const m = 4;
     for (let i = 0; i < regions.length; i++) {
       const r = regions[i];
+      if (x < r.left - m || x >= r.right + m || y < r.top - m || y >= r.bottom + m) {
+        continue;
+      }
       if (r.polygon && r.polygon.length >= 3) {
         for (let p = 0; p < r.polygon.length; p++) {
           const a = r.polygon[p];
           const b = r.polygon[(p + 1) % r.polygon.length];
           if (distanceToSegment(x, y, a, b) <= m) return true;
         }
-      } else if (x >= r.left - m && x < r.right + m && y >= r.top - m && y < r.bottom + m) {
-        if (
-          Math.abs(x - r.left) <= m ||
-          Math.abs(x - r.right) <= m ||
-          Math.abs(y - r.top) <= m ||
-          Math.abs(y - r.bottom) <= m
-        ) {
-          return true;
-        }
+      } else if (
+        Math.abs(x - r.left) <= m ||
+        Math.abs(x - r.right) <= m ||
+        Math.abs(y - r.top) <= m ||
+        Math.abs(y - r.bottom) <= m
+      ) {
+        return true;
       }
     }
     return false;
