@@ -27,6 +27,7 @@ import type {
   ReadingOrientation,
   SplitMode,
   ToolKind,
+  Point,
 } from './types';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -402,6 +403,7 @@ export interface PanelPageDescriptor {
   top: number;
   width: number;
   height: number;
+  polygon?: Point[];
 }
 
 export async function extractPanelDescriptors(
@@ -432,6 +434,7 @@ export async function extractPanelDescriptors(
         top: region.top,
         width: region.right - region.left,
         height: region.bottom - region.top,
+        ...(region.polygon ? { polygon: region.polygon } : {}),
       });
     }
     // The compressed source Blob is retained; the decoded full-resolution Canvas is not.
@@ -498,7 +501,21 @@ export async function loadPanelDescriptorCanvas(
     return source;
   }
   const crop = makeCanvas(descriptor.width, descriptor.height);
-  crop.getContext('2d')!.drawImage(
+  const ctx = crop.getContext('2d')!;
+  if (descriptor.polygon && descriptor.polygon.length >= 3) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, descriptor.width, descriptor.height);
+    ctx.beginPath();
+    descriptor.polygon.forEach((point, index) => {
+      const x = point.x - descriptor.left;
+      const y = point.y - descriptor.top;
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.clip();
+  }
+  ctx.drawImage(
     source,
     descriptor.left,
     descriptor.top,
