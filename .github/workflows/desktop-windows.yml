@@ -3,9 +3,10 @@ name: Windows desktop app
 
 on:
   push:
-    branches: [desktop/windows]
+    branches: [desktop/windows, experiment/bubble-safe-panel-cut]
     paths:
       - "src/**"
+      - "tests/**"
       - "public/**"
       - "electron/**"
       - "build/**"
@@ -33,6 +34,8 @@ jobs:
         run: bun run lint
       - name: Reading-order regression tests
         run: bun run test:reading-order
+      - name: Panel and speech-bubble isolation regression tests
+        run: bun run test:panel-bubble-isolation
       - name: Build single-file portable EXE
         run: bun run desktop:dist
       - name: Verify portable EXE and bundled 7-Zip runtime
