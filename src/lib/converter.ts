@@ -328,6 +328,7 @@ export async function extractPanelPages(
   const rtl = panelOrder.startsWith('Манга');
   const panels: HTMLCanvasElement[] = [];
   let pageCount = 0;
+  let totalPages = 1;
 
   // Decode and analyze one source page at a time. Keeping every full-size source
   // canvas alongside all detected panel crops caused a large transient RAM spike.
@@ -336,13 +337,13 @@ export async function extractPanelPages(
     if (pageCount === 1) {
       // Preserve the cover as one complete page; panel detection starts on page 2.
       panels.push(source);
-      onProgress?.(`1 / ? · 1 (обложка)`);
+      onProgress?.(`1 / ${totalPages} · 1 (обложка)`);
       return;
     }
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const detected = detectPanelsFromCanvas(source, rtl);
     panels.push(...detected);
-    onProgress?.(`${pageCount} / ? · ${panels.length}`);
+    onProgress?.(`${pageCount} / ${totalPages} · ${panels.length}`);
   };
 
   if (!isArchive) {
@@ -354,6 +355,7 @@ export async function extractPanelPages(
       const desktopBridge = window.xteinkDesktop;
       if (!desktopBridge) throw new Error('RAR_UNSUPPORTED');
       const extracted = await desktopBridge.extractRarArchive(await file.arrayBuffer());
+      totalPages = extracted.filter((entry) => isImagePath(entry.name)).length;
       for (let i = 0; i < extracted.length; i++) {
         const entry = extracted[i];
         if (!isImagePath(entry.name)) continue;
@@ -371,6 +373,7 @@ export async function extractPanelPages(
       const entries = Object.values(zip.files)
         .filter((entry) => !entry.dir && !entry.name.startsWith('__MACOSX/') && isImagePath(entry.name))
         .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      totalPages = entries.length;
       for (const entry of entries) {
         try {
           const blob = await entry.async('blob');
