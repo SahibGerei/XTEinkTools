@@ -70,7 +70,7 @@ function findCorridorPath(
   next: number
 ): BoundaryPath | null {
   const radius = Math.max(20, Math.floor(pageHeight * 0.22));
-  const halfBand = Math.max(5, Math.min(18, Math.floor(pageHeight * 0.018)));
+  const halfBand = Math.max(4, Math.min(10, Math.floor(pageHeight * 0.01)));
   const xStep = Math.max(2, Math.floor(pageWidth / 180));
   const xValues: number[] = [];
   for (let x = -VIRTUAL_MARGIN; x <= pageWidth + VIRTUAL_MARGIN; x += xStep) {
@@ -161,6 +161,7 @@ function findCorridorPath(
 function horizontalCost(
   image: { width: number; height: number; pixels: Uint8Array },
   pageWidth: number,
+  pageHeight: number,
   target: number
 ): number {
   const xStep = Math.max(2, Math.floor(pageWidth / 180));
@@ -168,7 +169,7 @@ function horizontalCost(
   let total = 0;
   let count = 0;
   for (let x = 0; x <= pageWidth; x += xStep) {
-    total += sampleCost(image, x + VIRTUAL_MARGIN, y, 8);
+    total += sampleCost(image, x + VIRTUAL_MARGIN, y, Math.max(4, Math.min(10, Math.floor(pageHeight * 0.01))));
     count++;
   }
   return count ? total / count : 1;
@@ -250,7 +251,7 @@ export function screenRatioHorizontalFallback(
 
     // Prefer a traced path only when it improves on the straight separator.
     // This keeps clean horizontal gutters stable and avoids needless warping.
-    const straight = horizontalCost(image, pageWidth, target);
+    const straight = horizontalCost(image, pageWidth, pageHeight, target);
     const usePath = candidate.averageCost + 0.004 < straight;
     boundaries.push(usePath
       ? candidate.points
