@@ -103,7 +103,7 @@ function findCorridorPath(
       const y = minY + yi;
       const local = sampleCost(image, x, y, halfBand);
       const displacement = Math.abs(y - (target + VIRTUAL_MARGIN)) / Math.max(1, radius);
-      const bias = displacement * 0.006;
+      const bias = displacement * 0.08;
 
       if (xi === 0) {
         row[yi] = local + bias;
@@ -153,14 +153,17 @@ function findCorridorPath(
   }
 
   const pagePath = path.filter((point) => point.x >= 0 && point.x <= pageWidth);
-  let pageTexture = 0;
+  let pageScore = 0;
   for (const point of pagePath) {
-    pageTexture += sampleCost(
+    const texture = sampleCost(
       image,
       point.x + VIRTUAL_MARGIN,
       point.y + VIRTUAL_MARGIN,
       halfBand
     );
+    const displacement =
+      Math.abs(point.y - target) / Math.max(1, radius);
+    pageScore += texture + displacement * 0.08;
   }
 
   return {
@@ -168,7 +171,7 @@ function findCorridorPath(
     // Compare only pixels belonging to the source page. The white virtual
     // margin guides path entry/exit but must not make a path look artificially
     // better merely because it includes blank samples outside the page.
-    averageCost: pagePath.length ? pageTexture / pagePath.length : 1,
+    averageCost: pagePath.length ? pageScore / pagePath.length : 1,
   };
 }
 
