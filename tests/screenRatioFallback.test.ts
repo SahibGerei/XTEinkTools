@@ -50,8 +50,11 @@ describe('screen-ratio fallback safe gutter search', () => {
     expect(regions).toHaveLength(3);
     const firstCut = regions[0].bottom;
     const secondCut = regions[1].bottom;
-    expect(firstCut).toBeGreaterThanOrEqual(145);
-    expect(firstCut).toBeLessThanOrEqual(174);
+    // The bubble occupies y=145..175 inside this nominal gutter, so the
+    // fallback must choose a nearby line outside the bubble rather than
+    // treating every visually quiet part of the gutter as safe.
+    expect(firstCut).toBeLessThan(145);
+    expect(firstCut).toBeGreaterThanOrEqual(124);
     expect(secondCut).toBeGreaterThanOrEqual(305);
     expect(secondCut).toBeLessThanOrEqual(334);
     expect(regions[0].top).toBe(0);
@@ -61,10 +64,8 @@ describe('screen-ratio fallback safe gutter search', () => {
   test('avoids a narrow localized bubble instead of diluting it across the page width', () => {
     const regions = screenRatioHorizontalFallback(WIDTH, HEIGHT, 800, 480, makePage(0xffffffff, 13));
     const firstCut = regions[0].bottom;
-    expect(firstCut).not.toBeGreaterThanOrEqual(157);
-    expect(firstCut).not.toBeLessThanOrEqual(163);
-    expect(firstCut).toBeGreaterThanOrEqual(145);
-    expect(firstCut).toBeLessThanOrEqual(174);
+    expect(firstCut).toBeLessThan(145);
+    expect(firstCut).toBeGreaterThanOrEqual(124);
   });
 
   test('keeps proportional cuts when image pixels are unavailable', () => {
