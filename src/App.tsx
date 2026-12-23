@@ -472,6 +472,9 @@ export function App() {
             const bubbleKey = `${panelKey}:${clampedIdx}:${outW}x${outH}:${mode}:${dither}:${orientation}:${flipClockwise}:${keepCoverPortrait}`;
             const cachedBubble = bubbleCacheRef.current.get(bubbleKey);
             if (cachedBubble && cachedBubble.status === 'ready') {
+              // Refresh LRU position so recently visited panels stay cached.
+              bubbleCacheRef.current.delete(bubbleKey);
+              bubbleCacheRef.current.set(bubbleKey, cachedBubble);
               setBubbleThumbnails(cachedBubble.items);
               setBubbleStatus(cachedBubble.status);
               setBubbleErrorDetail('');
@@ -481,6 +484,13 @@ export function App() {
               if (cancelled) return;
               if (res.status === 'ready') {
                 bubbleCacheRef.current.set(bubbleKey, res);
+                // Zoom previews are PNG data URLs; retain only a tiny LRU cache.
+                // This prevents a long comic from keeping every panel's bubble crops in RAM.
+                while (bubbleCacheRef.current.size > 3) {
+                  const oldestKey = bubbleCacheRef.current.keys().next().value;
+                  if (oldestKey === undefined) break;
+                  bubbleCacheRef.current.delete(oldestKey);
+                }
                 setBubbleErrorDetail('');
               } else {
                 setBubbleErrorDetail(res.errorDetail ?? '');
