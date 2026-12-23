@@ -1,4 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { routePanelDetection } from '../src/lib/panel/router';
 import { imageDataToArgb } from '../src/lib/panel/utils';
@@ -37,6 +39,7 @@ const OVERLAY_KINDS: OverlayKind[] = [
 ];
 
 const downloads: Buffer[] = [];
+const DEBUG_DIR = 'panel-isolation-debug';
 
 async function loadFixture(name: string) {
   if (!FIXTURE_TOKEN) {
@@ -153,6 +156,21 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
           `geometry=${sameGeometry} route=${sameRoute}`
         );
         if (!sameGeometry || !sameRoute) {
+          await mkdir(DEBUG_DIR, { recursive: true });
+          const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          const baselinePath = join(DEBUG_DIR, `${safeName}__baseline.png`);
+          const variantPath = join(DEBUG_DIR, `${safeName}__${kind}.png`);
+          const metadataPath = join(DEBUG_DIR, `${safeName}__${kind}.json`);
+          await writeFile(baselinePath, fixture.canvas.toBuffer('image/png'));
+          await writeFile(variantPath, changed.toBuffer('image/png'));
+          await writeFile(metadataPath, JSON.stringify({
+            fixture: name,
+            overlay: kind,
+            width: fixture.width,
+            height: fixture.height,
+            baseline: { pageType: baseline.pageType, detector: baseline.detector, regions },
+            actual: { pageType: result.pageType, detector: result.detector, regions: result.regions },
+          }, null, 2));
           failures.push(
             `${kind}: geometry=${sameGeometry}, route=${sameRoute}, ` +
             `panels ${regions.length}->${result.regions.length}, ` +
