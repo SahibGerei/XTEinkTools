@@ -66,7 +66,7 @@ function findSaferCut(
     // Score the busiest short horizontal span as well as the page-wide mean.
     // This catches a bubble/text crossing confined to a narrow part of the page,
     // which a page-wide average or upper quartile can still dilute.
-    const localWindowSize = Math.max(3, Math.ceil(columnEdges.length * 0.08));
+    const localWindowSize = Math.max(3, Math.ceil(columnEdges.length * 0.03));
     let localTexture = 0;
     let windowSum = columnEdges
       .slice(0, localWindowSize)
@@ -77,11 +77,14 @@ function findSaferCut(
       localTexture = Math.max(localTexture, windowSum / localWindowSize);
     }
 
-    const texture = meanTexture * 0.2 +
-      upperQuartileTexture * 0.25 +
-      localTexture * 0.55;
+    const texture = meanTexture * 0.1 +
+      upperQuartileTexture * 0.2 +
+      localTexture * 0.7;
     const displacement = Math.abs(y - target) / Math.max(1, searchRadius);
-    const score = texture + displacement * 0.035;
+    // A local text/bubble crossing must outweigh the small preference for
+    // staying near the proportional target. Keep the displacement term weak
+    // enough that a genuinely quieter neighbouring corridor can win.
+    const score = texture + displacement * 0.008;
     if (score < bestScore) {
       bestScore = score;
       bestY = y;
