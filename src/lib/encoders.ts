@@ -586,6 +586,45 @@ export async function writeBookBytesAsync(
   return assembleBookContainer(blobs, mode);
 }
 
+
+export async function writeBookBytesFromAsyncPages(
+  pages: AsyncIterable<{ canvas: HTMLCanvasElement; orientation: ReadingOrientation }>,
+  outW: number,
+  outH: number,
+  mode: OutputMode,
+  dither: DitherAlgo,
+  scale: ScaleMode,
+  flipClockwise = true,
+  onProgress?: (msg: string) => void
+): Promise<Uint8Array> {
+  const blobs: Uint8Array[] = [];
+  for await (const item of pages) {
+    const canvas = item.canvas;
+    try {
+      const oriented = orientCanvas(canvas, item.orientation, flipClockwise);
+      const prepared = prepareCanvas(oriented, outW, outH, scale);
+      const ctx = prepared.getContext('2d', { willReadFrequently: true })!;
+      const img = ctx.getImageData(0, 0, outW, outH);
+      const workerOut = await runDitherWorker(img, mode, dither);
+      if (workerOut) {
+        blobs.push(packPageBlobFromValues(workerOut.data, 4, outW, outH, mode));
+      } else {
+        const gray = imageDataToGray(img.data, outW * outH);
+        if (dither !== 'None') {
+          diffuse(gray, outW, outH, mode.startsWith('2') ? 4 : 2, dither);
+        }
+        blobs.push(packPageBlobFromValues(gray, 1, outW, outH, mode));
+      }
+      if (onProgress && (blobs.length % 5 === 0)) onProgress(`${blobs.length} pages`);
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+  if (blobs.length === 0) throw new Error('No pages to encode');
+  return assembleBookContainer(blobs, mode);
+}
+
 export function writeBmpBytes(
   bitmap: HTMLCanvasElement,
   dither: DitherAlgo = 'None'
