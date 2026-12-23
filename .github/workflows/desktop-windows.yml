@@ -30,12 +30,16 @@ jobs:
           bun-version: latest
       - name: Install dependencies
         run: bun install
+      - name: Install native image decoder for real fixtures
+        run: npm install --no-save --package-lock=false @napi-rs/canvas@0.1.80
       - name: Type-check
         run: bun run lint
       - name: Reading-order regression tests
         run: bun run test:reading-order
       - name: Panel and speech-bubble isolation regression tests
         run: bun run test:panel-bubble-isolation
+      - name: Real-page and WebP panel/bubble isolation regressions
+        run: bun run test:real-page-panel-bubble-isolation
       - name: Build single-file portable EXE
         run: bun run desktop:dist
       - name: Verify portable EXE and bundled 7-Zip runtime
