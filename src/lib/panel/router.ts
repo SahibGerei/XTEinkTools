@@ -434,7 +434,11 @@ export function routePanelDetection(
 
   // Finalize selection
   const preserveFive = detector === 'topology_contact' && regions.length === 5;
-  if (!preserveFive && detector !== 'legacy_page10_quadrilateral_fallback') {
+  if (
+    !preserveFive &&
+    detector !== 'legacy_page10_quadrilateral_fallback' &&
+    !detector.startsWith('screen_ratio_horizontal_fallback')
+  ) {
     const merged = mergeHorizontalBands(width, height, regions);
     if (merged.length < regions.length) {
       regions = merged;
@@ -510,7 +514,11 @@ export function detectPanelRegionsFromCanvas(src: HTMLCanvasElement, rtl: boolea
     const top = Math.max(0, Math.min(src.height - 1, Math.floor((region.top / sh) * src.height)));
     const right = Math.max(left + 1, Math.min(src.width, Math.floor((region.right / sw) * src.width)));
     const bottom = Math.max(top + 1, Math.min(src.height, Math.floor((region.bottom / sh) * src.height)));
-    return { left, top, right, bottom };
+    const polygon = region.polygon?.map((point) => ({
+      x: (point.x / sw) * src.width,
+      y: (point.y / sh) * src.height,
+    }));
+    return { left, top, right, bottom, ...(polygon ? { polygon } : {}) };
   });
 }
 
@@ -523,9 +531,21 @@ export function detectPanelsFromCanvas(src: HTMLCanvasElement, rtl: boolean): HT
     const crop = document.createElement('canvas');
     crop.width = width;
     crop.height = height;
-    crop.getContext('2d')!.drawImage(
-      src, region.left, region.top, width, height, 0, 0, width, height
-    );
+    const ctx = crop.getContext('2d')!;
+    if (region.polygon && region.polygon.length >= 3) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.beginPath();
+      region.polygon.forEach((point, index) => {
+        const x = point.x - region.left;
+        const y = point.y - region.top;
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+      ctx.clip();
+    }
+    ctx.drawImage(src, region.left, region.top, width, height, 0, 0, width, height);
     return crop;
   });
 }
