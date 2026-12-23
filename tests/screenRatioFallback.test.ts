@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { screenRatioHorizontalFallback } from '../src/lib/panel/screenRatioFallback';
+import { assessCoverage } from '../src/lib/panel/coverageGuard';
 import type { PanelRegion, Point } from '../src/lib/types';
 
 const WIDTH = 320;
@@ -127,6 +128,9 @@ describe('screen-ratio fallback variable safe-gutter paths', () => {
       boundaryAt(regions[1], 'bottom', WIDTH - 4) - boundaryAt(regions[1], 'top', WIDTH - 4);
     expect(leftGap).toBeLessThanOrEqual(12);
     expect(rightGap).toBeGreaterThan(80);
+    const coverage = assessCoverage(WIDTH, HEIGHT, regions);
+    expect(coverage.coverage).toBeGreaterThan(0.95);
+    expect(coverage.largestHole).toBeLessThan(0.02);
   });
 
   test('keeps proportional rectangular cuts when image pixels are unavailable', () => {
