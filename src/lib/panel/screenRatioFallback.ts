@@ -12,6 +12,8 @@ interface BoundaryPath {
   points: Point[];
   averageCost: number;
   averageDisplacement: number;
+  maxDisplacement: number;
+  improvedFraction: number;
 }
 
 function buildPaddedGray(
@@ -156,6 +158,8 @@ function findCorridorPath(
   const pagePath = path.filter((point) => point.x >= 0 && point.x <= pageWidth);
   let pageScore = 0;
   let displacementSum = 0;
+  let maxDisplacement = 0;
+  let improvedColumns = 0;
   for (const point of pagePath) {
     const texture = sampleCost(
       image,
@@ -165,7 +169,16 @@ function findCorridorPath(
     );
     const displacement =
       Math.abs(point.y - target) / Math.max(1, radius);
-    displacementSum += Math.abs(point.y - target);
+    const absoluteDisplacement = Math.abs(point.y - target);
+    displacementSum += absoluteDisplacement;
+    maxDisplacement = Math.max(maxDisplacement, absoluteDisplacement);
+    const straightTexture = sampleCost(
+      image,
+      point.x + VIRTUAL_MARGIN,
+      target + VIRTUAL_MARGIN,
+      halfBand
+    );
+    if (texture + 0.025 < straightTexture) improvedColumns++;
     pageScore += texture + displacement * 0.12;
   }
 
@@ -176,6 +189,8 @@ function findCorridorPath(
     // better merely because it includes blank samples outside the page.
     averageCost: pagePath.length ? pageScore / pagePath.length : 1,
     averageDisplacement: pagePath.length ? displacementSum / pagePath.length : pageHeight,
+    maxDisplacement,
+    improvedFraction: pagePath.length ? improvedColumns / pagePath.length : 0,
   };
 }
 
@@ -273,9 +288,15 @@ export function screenRatioHorizontalFallback(
     // Prefer a traced path only when it improves on the straight separator.
     // This keeps clean horizontal gutters stable and avoids needless warping.
     const straight = horizontalCost(image, pageWidth, pageHeight, target);
+    // A speech balloon may occupy only a small part of the page width. In
+    // that case a useful local detour can be diluted by the global average.
+    // Accept a bounded path when it materially improves a contiguous share
+    // of columns, even if the whole-page mean is only marginally better.
+    const localDetour =
+      candidate.maxDisplacement >= 6 && candidate.improvedFraction >= 0.12;
     const usePath =
       candidate.averageDisplacement <= pageHeight * 0.14 &&
-      candidate.averageCost + 0.004 < straight;
+      (candidate.averageCost + 0.004 < straight || localDetour);
     boundaries.push(usePath
       ? candidate.points
       : [{ x: 0, y: target }, { x: pageWidth, y: target }]);
