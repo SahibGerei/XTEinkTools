@@ -22,7 +22,10 @@ function findSaferCut(
   if (!argb || argb.length < width * height) return target;
 
   const searchRadius = Math.max(12, Math.floor(height * 0.075));
-  const halfBand = Math.max(2, Math.min(8, Math.floor(height * 0.006)));
+  // Evaluate a wider vertical corridor: a cut can cross a tall bubble even
+  // when the exact scanline has few edges. The wider band makes nearby
+  // balloon contours and lettering influence the candidate score.
+  const halfBand = Math.max(8, Math.min(24, Math.floor(height * 0.025)));
   const xStep = Math.max(1, Math.floor(width / 180));
   const yStep = Math.max(1, Math.floor(halfBand / 2));
   const minY = Math.max(previous + Math.floor(height * 0.12), target - searchRadius, halfBand + 1);
