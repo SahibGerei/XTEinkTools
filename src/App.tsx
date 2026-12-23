@@ -427,10 +427,10 @@ export function App() {
         let processed = 0;
         while (idx <= last && processed < 2) {
           if (!next[idx]) {
+            const cachedPanel = activePanelCanvasRef.current;
             const cached =
-              activePanelCanvasRef.current?.key === documentKey &&
-              activePanelCanvasRef.current.index === idx
-                ? activePanelCanvasRef.current.canvas
+              cachedPanel && cachedPanel.key === documentKey && cachedPanel.index === idx
+                ? cachedPanel.canvas
                 : null;
             const canvas = cached ?? await loadPanelDescriptorCanvas(descriptors[idx]);
             next[idx] = renderLightThumbnail(canvas, idx, renderOpts);
@@ -499,10 +499,10 @@ export function App() {
             bubbleCacheRef.current.clear();
           }
           const clampedIdx = Math.max(0, Math.min(panelIndex, rawPanels.length - 1));
+          const cachedActivePanel = activePanelCanvasRef.current;
           let activePanel =
-            activePanelCanvasRef.current?.key === panelKey &&
-            activePanelCanvasRef.current.index === clampedIdx
-              ? activePanelCanvasRef.current.canvas
+            cachedActivePanel && cachedActivePanel.key === panelKey && cachedActivePanel.index === clampedIdx
+              ? cachedActivePanel.canvas
               : null;
           if (!activePanel) {
             activePanel = await loadPanelDescriptorCanvas(rawPanels[clampedIdx]);
