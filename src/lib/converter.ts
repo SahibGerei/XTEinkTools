@@ -19,7 +19,7 @@ import {
 } from './encoders';
 import { detectTextZoomsFromCanvas, extractBubbleZoomCanvases } from './bubbleDetector';
 import { compressXtcz } from './lz4';
-import { detectPanelsFromCanvas } from './panel/router';
+import { detectPanelsFromCanvas, detectPanelRegionsFromCanvas } from './panel/router';
 import type {
   BubbleDetectionStatus,
   ConversionOptions,
@@ -389,6 +389,126 @@ export async function extractPanelPages(
 
   if (pageCount === 0 || panels.length === 0) throw new Error('NO_IMAGES_IN_ARCHIVE');
   return panels;
+}
+
+
+export interface PanelPageDescriptor {
+  source: Blob;
+  sourcePageIndex: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export async function extractPanelDescriptors(
+  file: File,
+  panelOrder: ConversionOptions['panelOrder'],
+  onProgress?: (msg: string) => void
+): Promise<PanelPageDescriptor[]> {
+  const lower = file.name.toLowerCase();
+  const isArchive =
+    lower.endsWith('.cbz') || lower.endsWith('.zip') || lower.endsWith('.cbr') || lower.endsWith('.rar');
+  const rtl = panelOrder.startsWith('Манга');
+  const descriptors: PanelPageDescriptor[] = [];
+  let pageCount = 0;
+  let totalPages = 1;
+
+  const appendPage = async (blob: Blob) => {
+    const source = await decodeImageBlobToCanvas(blob);
+    pageCount++;
+    const regions =
+      pageCount === 1
+        ? [{ left: 0, top: 0, right: source.width, bottom: source.height }]
+        : detectPanelRegionsFromCanvas(source, rtl);
+    for (const region of regions) {
+      descriptors.push({
+        source: blob,
+        sourcePageIndex: pageCount - 1,
+        left: region.left,
+        top: region.top,
+        width: region.right - region.left,
+        height: region.bottom - region.top,
+      });
+    }
+    // The compressed source Blob is retained; the decoded full-resolution Canvas is not.
+    source.width = 0;
+    source.height = 0;
+    onProgress?.(`${pageCount} / ${totalPages} · ${descriptors.length}`);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  };
+
+  if (!isArchive) {
+    totalPages = 1;
+    await appendPage(file);
+  } else {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const signature = detectArchiveSignature(bytes);
+    if (signature === 'rar') {
+      const desktopBridge = window.xteinkDesktop;
+      if (!desktopBridge) throw new Error('RAR_UNSUPPORTED');
+      const extracted = await desktopBridge.extractRarArchive(await file.arrayBuffer());
+      totalPages = extracted.filter((entry) => isImagePath(entry.name)).length;
+      for (const entry of extracted) {
+        if (!isImagePath(entry.name)) continue;
+        try {
+          const blob = new Blob([entry.data]);
+          await appendPage(blob);
+        } catch {
+          // Ignore unsupported or damaged image entries, as in the existing archive path.
+        } finally {
+          entry.data = new ArrayBuffer(0);
+        }
+      }
+    } else if (signature === 'zip') {
+      const zip = await JSZip.loadAsync(bytes);
+      const entries = Object.values(zip.files)
+        .filter((entry) => !entry.dir && !entry.name.startsWith('__MACOSX/') && isImagePath(entry.name))
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      totalPages = entries.length;
+      for (const entry of entries) {
+        try {
+          await appendPage(await entry.async('blob'));
+        } catch {
+          // Skip unreadable entries inside the archive.
+        }
+      }
+    } else {
+      throw new Error('INVALID_ARCHIVE');
+    }
+  }
+
+  if (descriptors.length === 0) throw new Error('NO_IMAGES_IN_ARCHIVE');
+  return descriptors;
+}
+
+export async function loadPanelDescriptorCanvas(
+  descriptor: PanelPageDescriptor
+): Promise<HTMLCanvasElement> {
+  const source = await decodeImageBlobToCanvas(descriptor.source);
+  if (
+    descriptor.left === 0 &&
+    descriptor.top === 0 &&
+    descriptor.width === source.width &&
+    descriptor.height === source.height
+  ) {
+    return source;
+  }
+  const crop = makeCanvas(descriptor.width, descriptor.height);
+  crop.getContext('2d')!.drawImage(
+    source,
+    descriptor.left,
+    descriptor.top,
+    descriptor.width,
+    descriptor.height,
+    0,
+    0,
+    descriptor.width,
+    descriptor.height
+  );
+  source.width = 0;
+  source.height = 0;
+  return crop;
 }
 
 export async function renderPagePreviewPair(
