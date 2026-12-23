@@ -11,6 +11,7 @@ function gray(pixel: number): number {
 interface BoundaryPath {
   points: Point[];
   averageCost: number;
+  averageDisplacement: number;
 }
 
 function buildPaddedGray(
@@ -103,7 +104,7 @@ function findCorridorPath(
       const y = minY + yi;
       const local = sampleCost(image, x, y, halfBand);
       const displacement = Math.abs(y - (target + VIRTUAL_MARGIN)) / Math.max(1, radius);
-      const bias = displacement * 0.08;
+      const bias = displacement * 0.12;
 
       if (xi === 0) {
         row[yi] = local + bias;
@@ -154,6 +155,7 @@ function findCorridorPath(
 
   const pagePath = path.filter((point) => point.x >= 0 && point.x <= pageWidth);
   let pageScore = 0;
+  let displacementSum = 0;
   for (const point of pagePath) {
     const texture = sampleCost(
       image,
@@ -163,7 +165,8 @@ function findCorridorPath(
     );
     const displacement =
       Math.abs(point.y - target) / Math.max(1, radius);
-    pageScore += texture + displacement * 0.08;
+    displacementSum += Math.abs(point.y - target);
+    pageScore += texture + displacement * 0.12;
   }
 
   return {
@@ -172,6 +175,7 @@ function findCorridorPath(
     // margin guides path entry/exit but must not make a path look artificially
     // better merely because it includes blank samples outside the page.
     averageCost: pagePath.length ? pageScore / pagePath.length : 1,
+    averageDisplacement: pagePath.length ? displacementSum / pagePath.length : pageHeight,
   };
 }
 
@@ -269,7 +273,9 @@ export function screenRatioHorizontalFallback(
     // Prefer a traced path only when it improves on the straight separator.
     // This keeps clean horizontal gutters stable and avoids needless warping.
     const straight = horizontalCost(image, pageWidth, pageHeight, target);
-    const usePath = candidate.averageCost + 0.004 < straight;
+    const usePath =
+      candidate.averageDisplacement <= pageHeight * 0.14 &&
+      candidate.averageCost + 0.004 < straight;
     boundaries.push(usePath
       ? candidate.points
       : [{ x: 0, y: target }, { x: pageWidth, y: target }]);
