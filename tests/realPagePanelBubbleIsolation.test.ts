@@ -103,7 +103,15 @@ function overlay(
     const rx = Math.max(6, Math.min(rw * 0.035, rh * 0.08));
     const ry = Math.max(4, Math.min(rh * 0.035, rw * 0.035));
 
-    if (kind === 'bubble-contour' || kind === 'combined') {
+    if (kind === 'bubble-contour') {
+      // Outline only: do not erase page content when isolating contour sensitivity.
+      ctx.strokeStyle = '#000000';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (kind === 'combined') {
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
