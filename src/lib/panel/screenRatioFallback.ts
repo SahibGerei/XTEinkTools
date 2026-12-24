@@ -120,7 +120,7 @@ function findCorridorPath(
       const to = Math.min(stateCount - 1, yi + maxDrift);
       for (let pi = from; pi <= to; pi++) {
         const delta = yi - pi;
-        const transition = Math.abs(delta) * 0.012 + delta * delta * 0.0015;
+        const transition = Math.abs(delta) * 0.0015 + delta * delta * 0.0002;
         const candidate = prior[pi] + transition;
         if (candidate < best) {
           best = candidate;
