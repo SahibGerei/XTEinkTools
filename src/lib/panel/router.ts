@@ -297,6 +297,10 @@ export function routePanelDetection(
         return [rowLocal, 'row_local_topology_fallback'];
       }
     }
+    const hybrid = getHybrid();
+    if (hybrid.length >= 2 && hybrid.length <= 12 && assessQuality(width, height, argb, hybrid).accepted) {
+      return [hybrid, 'hybrid_barrier_topology_fallback'];
+    }
     const local = getLocalZone();
     if (local && assessQuality(width, height, argb, local).accepted) {
       return [local, 'local_zone_topology_fallback'];
