@@ -211,6 +211,44 @@ function horizontalCost(
   return count ? total / count : 1;
 }
 
+function findBestHorizontalShift(
+  image: { width: number; height: number; pixels: Uint8Array },
+  pageWidth: number,
+  pageHeight: number,
+  target: number,
+  previous: number,
+  next: number
+): BoundaryPath | null {
+  const radius = Math.max(20, Math.floor(pageHeight * 0.22));
+  const minY = Math.max(previous + Math.floor(pageHeight * 0.10), target - radius);
+  const maxY = Math.min(next - Math.floor(pageHeight * 0.10), target + radius);
+  if (minY > maxY) return null;
+
+  const straight = horizontalCost(image, pageWidth, pageHeight, target);
+  let bestY = target;
+  let bestScore = straight;
+  let bestTexture = straight;
+  for (let y = minY; y <= maxY; y += 2) {
+    const texture = horizontalCost(image, pageWidth, pageHeight, y);
+    const displacement = Math.abs(y - target) / Math.max(1, radius);
+    const score = texture + displacement * 0.12;
+    if (score < bestScore) {
+      bestScore = score;
+      bestTexture = texture;
+      bestY = y;
+    }
+  }
+
+  if (bestY === target || bestScore + 0.004 >= straight) return null;
+  return {
+    points: [{ x: 0, y: bestY }, { x: pageWidth, y: bestY }],
+    averageCost: bestScore,
+    averageDisplacement: Math.abs(bestY - target),
+    maxDisplacement: Math.abs(bestY - target),
+    improvedFraction: bestTexture + 0.025 < straight ? 1 : 0,
+  };
+}
+
 function interpolateY(path: Point[], x: number): number {
   if (x <= path[0].x) return path[0].y;
   if (x >= path[path.length - 1].x) return path[path.length - 1].y;
@@ -285,13 +323,20 @@ export function screenRatioHorizontalFallback(
       continue;
     }
 
-    // Prefer a traced path only when it improves on the straight separator.
-    // This keeps clean horizontal gutters stable and avoids needless warping.
+    // First try moving the entire cut to a nearby quiet row. This is safer
+    // than bending the separator around a speech balloon: a single straight
+    // cut avoids the obstacle while preserving a stable panel boundary.
     const straight = horizontalCost(image, pageWidth, pageHeight, target);
-    // A speech balloon may occupy only a small part of the page width. In
-    // that case a useful local detour can be diluted by the global average.
-    // Accept a bounded path when it materially improves a contiguous share
-    // of columns, even if the whole-page mean is only marginally better.
+    const shifted = findBestHorizontalShift(
+      image, pageWidth, pageHeight, target, previousTarget, nextTarget
+    );
+    if (shifted && shifted.averageCost + 0.004 < straight) {
+      boundaries.push(shifted.points);
+      continue;
+    }
+
+    // Only retain a variable path when the page itself provides evidence of
+    // a genuinely slanted/irregular gutter, rather than a local text obstacle.
     const localDetour =
       candidate.maxDisplacement >= 6 && candidate.improvedFraction >= 0.12;
     const usePath =
