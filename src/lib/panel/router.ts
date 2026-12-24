@@ -618,6 +618,23 @@ export function routePanelDetection(
   }
 
   const routedQuality = assessQuality(width, height, argb, regions);
+  // Try the recursive local separator candidate when the selected route is
+  // coarse or failed quality. This lets asymmetric T-junction layouts compete
+  // with accepted-but-undersegmented two-panel topology results.
+  if (!routedQuality.accepted || regions.length < 3) {
+    const junction = detectJunctionTopology(width, height, argb, rtl);
+    if (junction.length >= 2 && junction.length <= 8) {
+      const junctionQuality = assessQuality(width, height, argb, junction);
+      if (junctionQuality.accepted &&
+        (!routedQuality.accepted || junction.length > regions.length)) {
+        return {
+          pageType,
+          detector: 'recursive_local_separator_topology',
+          regions: junction,
+        };
+      }
+    }
+  }
   if (routedQuality.accepted) {
     return { pageType, detector, regions };
   }
