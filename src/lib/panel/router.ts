@@ -13,6 +13,153 @@ import { imageDataToArgb } from './utils';
 
 export type PageType = 'REGULAR_GRID' | 'ASYMMETRIC' | 'DIAGONAL' | 'MIXED' | 'OPEN';
 
+
+type JunctionAxis = 'horizontal' | 'vertical';
+
+interface JunctionSplit {
+  axis: JunctionAxis;
+  coordinate: number;
+  score: number;
+  support: number;
+}
+
+function junctionGray(pixel: number): number {
+  return ((((pixel >>> 16) & 255) * 299 +
+    ((pixel >>> 8) & 255) * 587 + (pixel & 255) * 114) / 1000);
+}
+
+function findJunctionSplit(
+  width: number,
+  height: number,
+  pixels: Uint32Array,
+  region: PanelRegion,
+  axis: JunctionAxis
+): JunctionSplit | null {
+  const span = axis === 'horizontal' ? region.right - region.left : region.bottom - region.top;
+  const depth = axis === 'horizontal' ? region.bottom - region.top : region.right - region.left;
+  const margin = Math.max(12, Math.floor(depth * 0.16));
+  if (depth <= margin * 2) return null;
+  const crossStart = axis === 'horizontal' ? region.left : region.top;
+  const crossEnd = axis === 'horizontal' ? region.right : region.bottom;
+  const crossStep = Math.max(2, Math.floor(span / 180));
+  const offsets = [-4, -3, -2, 2, 3, 4];
+  let best: JunctionSplit | null = null;
+
+  for (let local = margin; local <= depth - margin; local += 2) {
+    const coordinate = (axis === 'horizontal' ? region.top : region.left) + local;
+    let total = 0;
+    let supported = 0;
+    let count = 0;
+    for (let cross = crossStart + Math.floor(span * 0.035);
+      cross < crossEnd - Math.floor(span * 0.035); cross += crossStep) {
+      const x = axis === 'horizontal' ? cross : coordinate;
+      const y = axis === 'horizontal' ? coordinate : cross;
+      let edge = 0;
+      for (const offset of offsets) {
+        const a = axis === 'horizontal'
+          ? junctionGray(pixels[(y + offset) * width + x])
+          : junctionGray(pixels[y * width + x + offset]);
+        const b = axis === 'horizontal'
+          ? junctionGray(pixels[(y - offset) * width + x])
+          : junctionGray(pixels[y * width + x - offset]);
+        edge += Math.abs(a - b);
+      }
+      const cost = edge / offsets.length;
+      total += cost;
+      if (cost <= 34) supported++;
+      count++;
+    }
+    if (!count) continue;
+    const support = supported / count;
+    const score = total / count;
+    if (support >= 0.76 && score <= 27 &&
+      (!best || support > best.support + 0.015 ||
+        (Math.abs(support - best.support) <= 0.015 && score < best.score))) {
+      best = { axis, coordinate, score, support };
+    }
+  }
+  return best;
+}
+
+function detectJunctionTopology(
+  width: number,
+  height: number,
+  pixels: Uint32Array,
+  rtl: boolean
+): PanelRegion[] {
+  if (width < 100 || height < 100 || pixels.length < width * height) return [];
+  const pageArea = width * height;
+  const leaves: PanelRegion[] = [];
+  const pending: Array<{ region: PanelRegion; depth: number }> = [
+    { region: { left: 0, top: 0, right: width, bottom: height }, depth: 0 },
+  ];
+
+  while (pending.length && leaves.length + pending.length <= 8) {
+    const current = pending.shift()!;
+    const region = current.region;
+    if (current.depth >= 3) {
+      leaves.push(region);
+      continue;
+    }
+    const candidates = [
+      findJunctionSplit(width, height, pixels, region, 'horizontal'),
+      findJunctionSplit(width, height, pixels, region, 'vertical'),
+    ].filter((candidate): candidate is JunctionSplit => candidate !== null);
+    candidates.sort((a, b) => b.support - a.support || a.score - b.score ||
+      (a.axis === 'horizontal' ? -1 : 1));
+
+    let pair: [PanelRegion, PanelRegion] | null = null;
+    for (const candidate of candidates) {
+      const parts: [PanelRegion, PanelRegion] = candidate.axis === 'horizontal'
+        ? [
+            { left: region.left, top: region.top, right: region.right, bottom: candidate.coordinate },
+            { left: region.left, top: candidate.coordinate, right: region.right, bottom: region.bottom },
+          ]
+        : [
+            { left: region.left, top: region.top, right: candidate.coordinate, bottom: region.bottom },
+            { left: candidate.coordinate, top: region.top, right: region.right, bottom: region.bottom },
+          ];
+      if (parts.every((part) =>
+        (part.right - part.left) * (part.bottom - part.top) >= pageArea * 0.055 &&
+        part.right - part.left >= width * 0.10 &&
+        part.bottom - part.top >= height * 0.075
+      )) {
+        pair = parts;
+        break;
+      }
+    }
+    if (!pair) {
+      leaves.push(region);
+      continue;
+    }
+    pending.push(
+      { region: pair[0], depth: current.depth + 1 },
+      { region: pair[1], depth: current.depth + 1 }
+    );
+  }
+  leaves.push(...pending.map((item) => item.region));
+  if (leaves.length < 2 || leaves.length > 8) return [];
+
+  const sorted = [...leaves].sort((a, b) => a.top - b.top || a.left - b.left);
+  const rows: PanelRegion[][] = [];
+  for (const region of sorted) {
+    const center = (region.top + region.bottom) / 2;
+    const row = rows[rows.length - 1];
+    const rowCenter = row
+      ? row.reduce((sum, item) => sum + (item.top + item.bottom) / 2, 0) / row.length
+      : null;
+    if (!row || rowCenter === null ||
+      Math.abs(center - rowCenter) > Math.max(18, (region.bottom - region.top) * 0.22)) {
+      rows.push([region]);
+    } else {
+      row.push(region);
+    }
+  }
+  return rows.flatMap((row) =>
+    row.sort((a, b) => rtl ? b.left - a.left : a.left - b.left)
+  );
+}
+
 interface Segment {
   angle: number;
   rho: number;
@@ -296,6 +443,11 @@ export function routePanelDetection(
       ) {
         return [rowLocal, 'row_local_topology_fallback'];
       }
+    }
+    const junction = detectJunctionTopology(width, height, argb, rtl);
+    if (junction.length >= 2 && junction.length <= 8 &&
+      assessQuality(width, height, argb, junction).accepted) {
+      return [junction, 'recursive_local_separator_fallback'];
     }
     const hybrid = getHybrid();
     if (hybrid.length >= 2 && hybrid.length <= 12 && assessQuality(width, height, argb, hybrid).accepted) {
