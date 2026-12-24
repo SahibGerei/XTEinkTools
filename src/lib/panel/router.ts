@@ -621,18 +621,30 @@ export function routePanelDetection(
   // Try the recursive local separator candidate when the selected route is
   // coarse or failed quality. This lets asymmetric T-junction layouts compete
   // with accepted-but-undersegmented two-panel topology results.
-  if (!routedQuality.accepted || regions.length < 3) {
+  if (!routedQuality.accepted || regions.length < 3 ||
+    detector.startsWith('screen_ratio_horizontal_fallback')) {
     const junction = detectJunctionTopology(width, height, argb, rtl);
-    if (junction.length >= 2 && junction.length <= 8) {
-      const junctionQuality = assessQuality(width, height, argb, junction);
-      if (junctionQuality.accepted &&
-        (!routedQuality.accepted || junction.length > regions.length)) {
-        return {
-          pageType,
-          detector: 'recursive_local_separator_topology',
-          regions: junction,
-        };
-      }
+    const junctionQuality = junction.length >= 2
+      ? assessQuality(width, height, argb, junction)
+      : null;
+    if (width >= 1400) {
+      console.log('[junction-probe]', JSON.stringify({
+        width, height, currentDetector: detector, currentCount: regions.length,
+        currentAccepted: routedQuality.accepted, junction,
+        junctionQuality: junctionQuality && {
+          accepted: junctionQuality.accepted, score: junctionQuality.score,
+          coverage: junctionQuality.coverage, boundaryContinuity: junctionQuality.boundaryContinuity,
+          reasons: junctionQuality.reasons,
+        },
+      }));
+    }
+    if (junction.length >= 2 && junction.length <= 8 && junctionQuality?.accepted &&
+      (!routedQuality.accepted || regions.length < 3 || junction.length > regions.length)) {
+      return {
+        pageType,
+        detector: 'recursive_local_separator_topology',
+        regions: junction,
+      };
     }
   }
   if (routedQuality.accepted) {
