@@ -323,20 +323,31 @@ export function screenRatioHorizontalFallback(
       continue;
     }
 
-    // First try moving the entire cut to a nearby quiet row. This is safer
-    // than bending the separator around a speech balloon: a single straight
-    // cut avoids the obstacle while preserving a stable panel boundary.
     const straight = horizontalCost(image, pageWidth, pageHeight, target);
     const shifted = findBestHorizontalShift(
       image, pageWidth, pageHeight, target, previousTarget, nextTarget
     );
+
+    // A coherent variable path takes precedence over a globally shifted row
+    // when it follows a gutter across a meaningful part of the page. Otherwise
+    // a straight shift remains the safer way to avoid a localized speech bubble.
+    const followsPageGeometry =
+      candidate.maxDisplacement >= 8 &&
+      candidate.improvedFraction >= 0.12 &&
+      candidate.averageCost + 0.004 < straight;
+
+    if (followsPageGeometry) {
+      boundaries.push(candidate.points);
+      continue;
+    }
+
     if (shifted && shifted.averageCost + 0.004 < straight) {
       boundaries.push(shifted.points);
       continue;
     }
 
-    // Only retain a variable path when the page itself provides evidence of
-    // a genuinely slanted/irregular gutter, rather than a local text obstacle.
+    // A small local detour is allowed only when it is supported by a clear
+    // improvement over the straight target; this protects lettering and bubbles.
     const localDetour =
       candidate.maxDisplacement >= 6 && candidate.improvedFraction >= 0.12;
     const usePath =
