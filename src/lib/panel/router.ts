@@ -109,7 +109,7 @@ export function diagnoseJunctionTopology(
     const current = pending.shift()!;
     const region = current.region;
     const candidates = [
-      findJunctionSplit(width, height, pixels, region, 'horizontal'),
+      findJunctionSplit(width, height, pixels, region, 'horizontal', true),
       findJunctionSplit(width, height, pixels, region, 'vertical', true),
     ].filter((candidate): candidate is JunctionSplit => candidate !== null)
       .sort((a, b) => b.support - a.support || a.score - b.score);
