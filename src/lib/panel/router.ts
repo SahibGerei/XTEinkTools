@@ -124,12 +124,12 @@ function detectJunctionTopology(
     for (const candidate of candidates) {
       const parts: [PanelRegion, PanelRegion] = candidate.axis === 'horizontal'
         ? [
-            { left: region.left, top: region.top, right: region.right, bottom: candidate.coordinate },
-            { left: region.left, top: candidate.coordinate, right: region.right, bottom: region.bottom },
+            { left: region.left, top: region.top, right: region.right, bottom: Math.max(region.top + 1, candidate.coordinate - 4) },
+            { left: region.left, top: Math.min(region.bottom - 1, candidate.coordinate + 4), right: region.right, bottom: region.bottom },
           ]
         : [
-            { left: region.left, top: region.top, right: candidate.coordinate, bottom: region.bottom },
-            { left: candidate.coordinate, top: region.top, right: region.right, bottom: region.bottom },
+            { left: region.left, top: region.top, right: Math.max(region.left + 1, candidate.coordinate - 4), bottom: region.bottom },
+            { left: Math.min(region.right - 1, candidate.coordinate + 4), top: region.top, right: region.right, bottom: region.bottom },
           ];
       if (parts.every((part) =>
         (part.right - part.left) * (part.bottom - part.top) >= pageArea * 0.055 &&
