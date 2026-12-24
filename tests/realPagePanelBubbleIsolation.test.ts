@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { routePanelDetection } from '../src/lib/panel/router';
+import { detectJunctionTopology, routePanelDetection } from '../src/lib/panel/router';
 import { detectTopologyContact } from '../src/lib/panel/topologyContact';
 import { detectHybridTopology } from '../src/lib/panel/hybridTopology';
 import { assessQuality } from '../src/lib/panel/qualityEvaluator';
@@ -176,6 +176,7 @@ function summarizeStages(width: number, height: number, rgba: Uint8ClampedArray)
     merged: summarize(merged),
     topology: summarize(topology),
     hybrid: summarize(hybrid),
+    junction: summarize(detectJunctionTopology(width, height, argb, true)),
   };
 }
 
