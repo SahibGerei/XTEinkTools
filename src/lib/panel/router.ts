@@ -93,7 +93,7 @@ function findJunctionSplit(
   return best;
 }
 
-function detectJunctionTopology(
+export function detectJunctionTopology(
   width: number,
   height: number,
   pixels: Uint32Array,
