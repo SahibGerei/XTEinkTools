@@ -38,6 +38,9 @@ export function detectLocalGutterSegments(
     const minRun = Math.max(24, Math.floor(span * minLengthRatio));
     const maxGap = Math.max(2, Math.floor(span / 240));
     const offsets = [-2, -1, 1, 2];
+    // Gutters are not always thin. Probe several distances from the centre so
+    // a wide white/black gap is not mistaken for uniform page background.
+    const contrastDistances = [8, 16, 24, 32, 48];
 
     for (let d = depthMargin; d < depth - depthMargin; d += 2) {
       const coordinate = d;
@@ -59,13 +62,17 @@ export function detectLocalGutterSegments(
         }
         edgeCost /= offsets.length;
         const center = gray(pixels[y * width + x]);
-        const before = axis === 'horizontal'
-          ? gray(pixels[(y - 9) * width + x])
-          : gray(pixels[y * width + x - 9]);
-        const after = axis === 'horizontal'
-          ? gray(pixels[(y + 9) * width + x])
-          : gray(pixels[y * width + x + 9]);
-        const contrast = Math.min(Math.abs(center - before), Math.abs(center - after));
+        let contrast = 0;
+        for (const distance of contrastDistances) {
+          const before = axis === 'horizontal'
+            ? gray(pixels[(y - distance) * width + x])
+            : gray(pixels[y * width + x - distance]);
+          const after = axis === 'horizontal'
+            ? gray(pixels[(y + distance) * width + x])
+            : gray(pixels[y * width + x + distance]);
+          contrast = Math.max(contrast,
+            Math.min(Math.abs(center - before), Math.abs(center - after)));
+        }
         totalScore += edgeCost;
         sampled++;
         if (edgeCost <= 30 && contrast >= 14) supported.push(c);
