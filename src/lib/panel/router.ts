@@ -42,7 +42,7 @@ function findJunctionSplit(
   const crossStart = axis === 'horizontal' ? region.left : region.top;
   const crossEnd = axis === 'horizontal' ? region.right : region.bottom;
   const crossStep = Math.max(2, Math.floor(span / 180));
-  const offsets = [-4, -3, -2, 2, 3, 4];
+  const offsets = [-2, -1, 1, 2];
   let best: JunctionSplit | null = null;
 
   for (let local = margin; local <= depth - margin; local += 2) {
@@ -66,13 +66,13 @@ function findJunctionSplit(
       }
       const cost = edge / offsets.length;
       total += cost;
-      if (cost <= 34) supported++;
+      if (cost <= 30) supported++;
       count++;
     }
     if (!count) continue;
     const support = supported / count;
     const score = total / count;
-    if (support >= 0.76 && score <= 27 &&
+    if (support >= 0.74 && score <= 30 &&
       (!best || support > best.support + 0.015 ||
         (Math.abs(support - best.support) <= 0.015 && score < best.score))) {
       best = { axis, coordinate, score, support };
