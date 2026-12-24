@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { routePanelDetection } from '../src/lib/panel/router';
 import { detectTopologyContact } from '../src/lib/panel/topologyContact';
+import { detectHybridTopology } from '../src/lib/panel/hybridTopology';
 import { assessQuality } from '../src/lib/panel/qualityEvaluator';
 import { mergeHorizontalBands } from '../src/lib/panel/horizontalBandMerge';
 import { detectRowLocal } from '../src/lib/panel/rowLocal';
@@ -153,6 +154,7 @@ function summarizeStages(width: number, height: number, rgba: Uint8ClampedArray)
   const rowLocal = detectRowLocal(width, height, argb, true);
   const merged = rowLocal ? mergeHorizontalBands(width, height, rowLocal) : null;
   const topology = detectTopologyContact(width, height, argb, true);
+  const hybrid = detectHybridTopology(width, height, argb, true);
   const summarize = (regions: ReturnType<typeof detectTopologyContact> | null) => {
     if (!regions?.length) return { count: 0, boxes: [], quality: null };
     const quality = assessQuality(width, height, argb, regions);
@@ -173,6 +175,7 @@ function summarizeStages(width: number, height: number, rgba: Uint8ClampedArray)
     rowLocal: summarize(rowLocal),
     merged: summarize(merged),
     topology: summarize(topology),
+    hybrid: summarize(hybrid),
   };
 }
 
@@ -220,7 +223,8 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
           route: baseline.detector, regions, cuts: regions.slice(0, -1).map((region) => region.bottom),
         }, null, 2));
       }
-      const isDiagnosticPage = /M7_Bleach_Ch278_(11|12|13)\.png$/.test(name);
+      const isDiagnosticPage = /M7_Bleach_Ch278_(11|12|13)\.png$/.test(name) ||
+        name === '1684348777_0.99696600.webp';
       const baselineStages = isDiagnosticPage
         ? summarizeStages(fixture.width, fixture.height, fixture.rgba)
         : null;
