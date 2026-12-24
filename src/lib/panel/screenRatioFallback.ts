@@ -331,8 +331,12 @@ export function screenRatioHorizontalFallback(
     // A coherent variable path takes precedence over a globally shifted row
     // when it follows a gutter across a meaningful part of the page. Otherwise
     // a straight shift remains the safer way to avoid a localized speech bubble.
+    const pathDrift = candidate.points.length > 1
+      ? Math.abs(candidate.points[candidate.points.length - 1].y - candidate.points[0].y)
+      : 0;
     const followsPageGeometry =
       candidate.maxDisplacement >= 8 &&
+      pathDrift >= 16 &&
       candidate.improvedFraction >= 0.12 &&
       candidate.averageCost + 0.004 < straight;
 
