@@ -127,7 +127,7 @@ export function detectLocalGutterSegments(
   for (const candidate of sorted) {
     const duplicate = selected.some((item) => {
       if (item.axis !== candidate.axis) return false;
-      const coordinateClose = Math.abs(item.coordinate - candidate.coordinate) <= 8;
+      const coordinateClose = Math.abs(item.coordinate - candidate.coordinate) <= 32;
       const overlap = Math.max(0, Math.min(item.end, candidate.end) - Math.max(item.start, candidate.start));
       const shorter = Math.min(item.end - item.start, candidate.end - candidate.start);
       return coordinateClose && shorter > 0 && overlap / shorter >= 0.65;
