@@ -224,7 +224,8 @@ describe('real-page panel isolation: independent bubble and lettering perturbati
         }, null, 2));
       }
       const isDiagnosticPage = /M7_Bleach_Ch278_(11|12|13)\.png$/.test(name) ||
-        name === '1684348777_0.99696600.webp';
+        name === '1684348777_0.99696600.webp' ||
+        name === '1684348802_0.85221900.webp';
       const baselineStages = isDiagnosticPage
         ? summarizeStages(fixture.width, fixture.height, fixture.rgba)
         : null;
