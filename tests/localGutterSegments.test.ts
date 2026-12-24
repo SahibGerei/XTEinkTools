@@ -52,6 +52,21 @@ describe('local gutter segment detection', () => {
     expect(localHorizontal.every((s) => s.end - s.start < WIDTH * 0.75)).toBe(true);
   });
 
+
+  test('detects wide gutters whose centre is still uniform at the near probe', () => {
+    const pixels = makeTJunctionPage();
+    // Widen the vertical gutter to 41 px. A fixed +/-9 px contrast probe
+    // remains inside the gutter and incorrectly reports no boundary.
+    for (let y = 30; y <= 210; y++) {
+      for (let x = 150; x <= 190; x++) pixels[y * WIDTH + x] = 0xffeeeeee;
+    }
+    const segments = detectLocalGutterSegments(WIDTH, HEIGHT, pixels);
+    expect(segments.some((s) =>
+      s.axis === 'vertical' && Math.abs(s.coordinate - 170) <= 8 &&
+      s.start < 70 && s.end > 180
+    )).toBe(true);
+  });
+
   test('rejects invalid image buffers', () => {
     expect(detectLocalGutterSegments(WIDTH, HEIGHT, new Uint32Array(10))).toEqual([]);
   });
