@@ -9,6 +9,7 @@ import { assessQuality } from '../src/lib/panel/qualityEvaluator';
 import { mergeHorizontalBands } from '../src/lib/panel/horizontalBandMerge';
 import { detectRowLocal } from '../src/lib/panel/rowLocal';
 import { imageDataToArgb } from '../src/lib/panel/utils';
+import { detectLocalGutterSegments } from '../src/lib/panel/localGutterSegments';
 import type { PanelRegion } from '../src/lib/types';
 
 const FIXTURE_API_BASE =
@@ -178,6 +179,7 @@ function summarizeStages(width: number, height: number, rgba: Uint8ClampedArray)
     hybrid: summarize(hybrid),
     junction: summarize(detectJunctionTopology(width, height, argb, true)),
     junctionTrace: diagnoseJunctionTopology(width, height, argb),
+    localGutterSegments: detectLocalGutterSegments(width, height, argb),
   };
 }
 
