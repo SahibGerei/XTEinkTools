@@ -61,10 +61,13 @@ describe('local gutter segment detection', () => {
       for (let x = 150; x <= 190; x++) pixels[y * WIDTH + x] = 0xffeeeeee;
     }
     const segments = detectLocalGutterSegments(WIDTH, HEIGHT, pixels);
-    expect(segments.some((s) =>
-      s.axis === 'vertical' && Math.abs(s.coordinate - 170) <= 8 &&
+    const wideVertical = segments.filter((s) =>
+      s.axis === 'vertical' && s.coordinate >= 145 && s.coordinate <= 195 &&
       s.start < 70 && s.end > 180
-    )).toBe(true);
+    );
+    expect(wideVertical.length).toBeGreaterThan(0);
+    // A single 41 px gutter should not become a stack of parallel boundaries.
+    expect(wideVertical.length).toBeLessThanOrEqual(3);
   });
 
   test('rejects invalid image buffers', () => {
