@@ -33,7 +33,8 @@ function findJunctionSplit(
   height: number,
   pixels: Uint32Array,
   region: PanelRegion,
-  axis: JunctionAxis
+  axis: JunctionAxis,
+  diagnostic = false
 ): JunctionSplit | null {
   const span = axis === 'horizontal' ? region.right - region.left : region.bottom - region.top;
   const depth = axis === 'horizontal' ? region.bottom - region.top : region.right - region.left;
@@ -84,7 +85,7 @@ function findJunctionSplit(
     if (!count) continue;
     const support = supported / count;
     const score = total / count;
-    if (support >= 0.74 && score <= 30 &&
+    if ((diagnostic || (support >= 0.74 && score <= 30)) &&
       (!best || support > best.support + 0.015 ||
         (Math.abs(support - best.support) <= 0.015 && score < best.score))) {
       best = { axis, coordinate, score, support };
@@ -109,7 +110,7 @@ export function diagnoseJunctionTopology(
     const region = current.region;
     const candidates = [
       findJunctionSplit(width, height, pixels, region, 'horizontal'),
-      findJunctionSplit(width, height, pixels, region, 'vertical'),
+      findJunctionSplit(width, height, pixels, region, 'vertical', true),
     ].filter((candidate): candidate is JunctionSplit => candidate !== null)
       .sort((a, b) => b.support - a.support || a.score - b.score);
     let selected: JunctionSplit | null = null;
