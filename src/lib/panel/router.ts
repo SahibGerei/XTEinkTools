@@ -93,6 +93,56 @@ function findJunctionSplit(
   return best;
 }
 
+export function diagnoseJunctionTopology(
+  width: number,
+  height: number,
+  pixels: Uint32Array
+): Array<{ region: PanelRegion; depth: number; candidates: JunctionSplit[]; selected: JunctionSplit | null }> {
+  if (width < 100 || height < 100 || pixels.length < width * height) return [];
+  const pageArea = width * height;
+  const trace: Array<{ region: PanelRegion; depth: number; candidates: JunctionSplit[]; selected: JunctionSplit | null }> = [];
+  const pending: Array<{ region: PanelRegion; depth: number }> = [
+    { region: { left: 0, top: 0, right: width, bottom: height }, depth: 0 },
+  ];
+  while (pending.length && trace.length < 15) {
+    const current = pending.shift()!;
+    const region = current.region;
+    const candidates = [
+      findJunctionSplit(width, height, pixels, region, 'horizontal'),
+      findJunctionSplit(width, height, pixels, region, 'vertical'),
+    ].filter((candidate): candidate is JunctionSplit => candidate !== null)
+      .sort((a, b) => b.support - a.support || a.score - b.score);
+    let selected: JunctionSplit | null = null;
+    if (current.depth < 3) {
+      for (const candidate of candidates) {
+        const parts: [PanelRegion, PanelRegion] = candidate.axis === 'horizontal'
+          ? [
+              { left: region.left, top: region.top, right: region.right, bottom: Math.max(region.top + 1, candidate.coordinate - 4) },
+              { left: region.left, top: Math.min(region.bottom - 1, candidate.coordinate + 4), right: region.right, bottom: region.bottom },
+            ]
+          : [
+              { left: region.left, top: region.top, right: Math.max(region.left + 1, candidate.coordinate - 4), bottom: region.bottom },
+              { left: Math.min(region.right - 1, candidate.coordinate + 4), top: region.top, right: region.right, bottom: region.bottom },
+            ];
+        if (parts.every((part) =>
+          (part.right - part.left) * (part.bottom - part.top) >= pageArea * 0.055 &&
+          part.right - part.left >= width * 0.10 &&
+          part.bottom - part.top >= height * 0.075
+        )) {
+          selected = candidate;
+          pending.push(
+            { region: parts[0], depth: current.depth + 1 },
+            { region: parts[1], depth: current.depth + 1 }
+          );
+          break;
+        }
+      }
+    }
+    trace.push({ region, depth: current.depth, candidates, selected });
+  }
+  return trace;
+}
+
 export function detectJunctionTopology(
   width: number,
   height: number,
