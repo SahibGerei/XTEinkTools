@@ -65,8 +65,20 @@ function findJunctionSplit(
         edge += Math.abs(a - b);
       }
       const cost = edge / offsets.length;
+      const center = axis === 'horizontal'
+        ? junctionGray(pixels[y * width + x])
+        : junctionGray(pixels[y * width + x]);
+      const before = axis === 'horizontal'
+        ? junctionGray(pixels[(y - 9) * width + x])
+        : junctionGray(pixels[y * width + x - 9]);
+      const after = axis === 'horizontal'
+        ? junctionGray(pixels[(y + 9) * width + x])
+        : junctionGray(pixels[y * width + x + 9]);
+      const gutterContrast = Math.min(Math.abs(center - before), Math.abs(center - after));
       total += cost;
-      if (cost <= 30) supported++;
+      // Quiet blank artwork is not a gutter: the centre of a separator must
+      // also contrast with both adjacent panel interiors.
+      if (cost <= 30 && gutterContrast >= 14) supported++;
       count++;
     }
     if (!count) continue;
@@ -627,17 +639,6 @@ export function routePanelDetection(
     const junctionQuality = junction.length >= 2
       ? assessQuality(width, height, argb, junction)
       : null;
-    if (width >= 1400) {
-      console.log('[junction-probe]', JSON.stringify({
-        width, height, currentDetector: detector, currentCount: regions.length,
-        currentAccepted: routedQuality.accepted, junction,
-        junctionQuality: junctionQuality && {
-          accepted: junctionQuality.accepted, score: junctionQuality.score,
-          coverage: junctionQuality.coverage, boundaryContinuity: junctionQuality.boundaryContinuity,
-          reasons: junctionQuality.reasons,
-        },
-      }));
-    }
     if (junction.length >= 2 && junction.length <= 8 && junctionQuality?.accepted &&
       (!routedQuality.accepted || regions.length < 3 || junction.length > regions.length)) {
       return {
