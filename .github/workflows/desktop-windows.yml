@@ -42,6 +42,18 @@ jobs:
         env:
           XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
         run: bun run test:real-page-panel-bubble-isolation
+      - name: Real-page ONNX bubble detector audit
+        env:
+          XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
+        run: bun run test:real-page-bubble-detector-audit
+      - name: Upload bubble detector audit overlays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bubble-detector-audit
+          path: bubble-detector-audit/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Screen-ratio fallback safe-gutter regressions
         run: bun run test:screen-ratio-fallback
       - name: Upload panel isolation debug images
