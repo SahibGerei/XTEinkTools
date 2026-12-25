@@ -37,6 +37,10 @@ jobs:
         env:
           XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
         run: bun run scripts/panel-detector-ab.ts
+      - name: Run per-detector diagnostics on annotated fixture
+        env:
+          XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
+        run: bun run scripts/panel-detector-diagnostics.ts
       - name: Upload comparison JSON and overlays
         if: always()
         uses: actions/upload-artifact@v4
