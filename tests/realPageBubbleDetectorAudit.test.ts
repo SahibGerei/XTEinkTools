@@ -373,7 +373,22 @@ function renderBubbleRestorationPrototype(
       reports.push({ index, score: bubble.score, ownerPanel: selectedIndex, status: 'no-safe-seed-or-owner', seed });
       return;
     }
-    const mask = buildConservativeBubbleMask(source.data, width, height, bubble.rect, seed);
+    // Detector boxes can clip a real balloon tail. Search a modestly expanded ROI,
+    // but keep the edge-touch guard so components escaping that larger area still fail closed.
+    const roiPadding = Math.max(
+      12,
+      Math.round(Math.min(
+        bubble.rect.right - bubble.rect.left,
+        bubble.rect.bottom - bubble.rect.top
+      ) * 0.25)
+    );
+    const searchRect = {
+      left: Math.max(0, bubble.rect.left - roiPadding),
+      top: Math.max(0, bubble.rect.top - roiPadding),
+      right: Math.min(width, bubble.rect.right + roiPadding),
+      bottom: Math.min(height, bubble.rect.bottom + roiPadding),
+    };
+    const mask = buildConservativeBubbleMask(source.data, width, height, searchRect, seed);
     if (!mask) {
       reports.push({ index, score: bubble.score, ownerPanel: selectedIndex, status: 'mask-rejected', seed });
       return;
