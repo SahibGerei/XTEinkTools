@@ -150,17 +150,105 @@ function renderAudit(canvas: ReturnType<typeof createCanvas>, detections: Awaite
 }
 
 
-function regionBubbleOverlap(rect: { left: number; top: number; right: number; bottom: number },
-  region: { left: number; top: number; right: number; bottom: number }) {
-  const width = Math.max(0, Math.min(rect.right, region.right) - Math.max(rect.left, region.left));
-  const height = Math.max(0, Math.min(rect.bottom, region.bottom) - Math.max(rect.top, region.top));
-  const area = Math.max(1, (rect.right - rect.left) * (rect.bottom - rect.top));
-  return (width * height) / area;
+function rectArea(rect: { left: number; top: number; right: number; bottom: number }) {
+  return Math.max(0, rect.right - rect.left) * Math.max(0, rect.bottom - rect.top);
+}
+
+function intersectionArea(a: typeof rawRect, b: typeof rawRect): number {
+  return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+    Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+}
+
+type rawRect = { left: number; top: number; right: number; bottom: number };
+type Point = { x: number; y: number };
+
+function iou(a: rawRect, b: rawRect): number {
+  const inter = intersectionArea(a, b);
+  return inter <= 0 ? 0 : inter / Math.max(1, rectArea(a) + rectArea(b) - inter);
+}
+
+// Keep this policy in lockstep with detectBubblesInCanvas() in bubbleDetector.ts.
+function applyProductionBubblePolicy(detections: Awaited<ReturnType<typeof infer>>['detections']) {
+  const sorted = detections
+    .filter((d) => d.score >= 0.30 && d.rect.right - d.rect.left >= 12 &&
+      d.rect.bottom - d.rect.top >= 12)
+    .sort((a, b) => b.score - a.score);
+  const kept: typeof sorted = [];
+  for (const detection of sorted) {
+    if (kept.every((item) =>
+      item.classId !== detection.classId || iou(item.rect, detection.rect) < 0.55
+    )) kept.push(detection);
+  }
+
+  const bubbles = kept.filter((d) => d.classId === 0 && d.score >= 0.35);
+  const textBoxes = kept.filter((d) => d.classId === 1);
+  const assigned = new Set<typeof textBoxes[number]>();
+  const accepted = bubbles.filter((bubble) => {
+    const hasInnerText = textBoxes.some((text) => {
+      const area = Math.max(1, rectArea(text.rect));
+      const overlap = intersectionArea(text.rect, bubble.rect) / area;
+      if (overlap >= 0.30) assigned.add(text);
+      return overlap >= 0.30;
+    });
+    return hasInnerText || bubble.score >= 0.60;
+  });
+  return { bubbles: accepted, innerText: textBoxes, freeText: kept.filter((d) => d.classId === 2 && d.score >= 0.50) };
+}
+
+function polygonArea(points: Point[]): number {
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(area) / 2;
+}
+
+function clipPolygonToRect(points: Point[], rect: rawRect): Point[] {
+  let output = points;
+  const edges: Array<{ inside: (p: Point) => boolean; intersect: (a: Point, b: Point) => Point }> = [
+    { inside: (p) => p.x >= rect.left, intersect: (a, b) => ({ x: rect.left, y: a.y + (b.y-a.y) * ((rect.left-a.x)/(b.x-a.x)) }) },
+    { inside: (p) => p.x <= rect.right, intersect: (a, b) => ({ x: rect.right, y: a.y + (b.y-a.y) * ((rect.right-a.x)/(b.x-a.x)) }) },
+    { inside: (p) => p.y >= rect.top, intersect: (a, b) => ({ x: a.x + (b.x-a.x) * ((rect.top-a.y)/(b.y-a.y)), y: rect.top }) },
+    { inside: (p) => p.y <= rect.bottom, intersect: (a, b) => ({ x: a.x + (b.x-a.x) * ((rect.bottom-a.y)/(b.y-a.y)), y: rect.bottom }) },
+  ];
+  for (const edge of edges) {
+    const input = output;
+    output = [];
+    if (!input.length) break;
+    let previous = input[input.length - 1];
+    for (const current of input) {
+      const prevInside = edge.inside(previous);
+      const currInside = edge.inside(current);
+      if (currInside) {
+        if (!prevInside) output.push(edge.intersect(previous, current));
+        output.push(current);
+      } else if (prevInside) output.push(edge.intersect(previous, current));
+      previous = current;
+    }
+  }
+  return output;
+}
+
+function regionBubbleOverlap(rect: rawRect, region: {
+  left: number; top: number; right: number; bottom: number; polygon?: Point[];
+}) {
+  const polygon = region.polygon && region.polygon.length >= 3
+    ? region.polygon
+    : [
+        { x: region.left, y: region.top },
+        { x: region.right, y: region.top },
+        { x: region.right, y: region.bottom },
+        { x: region.left, y: region.bottom },
+      ];
+  const clipped = clipPolygonToRect(polygon, rect);
+  return polygonArea(clipped) / Math.max(1, rectArea(rect));
 }
 
 function renderPanelBubbleIntersections(
   canvas: ReturnType<typeof createCanvas>,
-  regions: Array<{ left: number; top: number; right: number; bottom: number; polygon?: Array<{x:number;y:number}> }>,
+  regions: Array<{ left: number; top: number; right: number; bottom: number; polygon?: Point[] }>,
   detections: Awaited<ReturnType<typeof infer>>['detections']
 ) {
   const out = createCanvas(canvas.width, canvas.height);
@@ -182,10 +270,11 @@ function renderPanelBubbleIntersections(
     ctx.stroke();
   }
 
-  const candidates = detections.filter((d) => d.classId === 0).map((d) => {
+  const production = applyProductionBubblePolicy(detections);
+  const candidates = production.bubbles.map((d) => {
     const overlaps = regions.map((region, regionIndex) => ({
       regionIndex,
-      bubbleAreaRatio: regionBubbleOverlap(d.rect, region),
+      bubbleAreaRatio: Number(regionBubbleOverlap(d.rect, region).toFixed(4)),
     })).filter((item) => item.bubbleAreaRatio >= 0.08);
     return { ...d, overlappingRegions: overlaps, candidate: overlaps.length >= 2 };
   });
@@ -198,7 +287,7 @@ function renderPanelBubbleIntersections(
       : Math.max(1, Math.round(Math.min(canvas.width, canvas.height) / 900));
     ctx.strokeRect(left, top, right - left, bottom - top);
   }
-  return { canvas: out, candidates };
+  return { canvas: out, candidates, production };
 }
 
 describe('real-page ONNX bubble detector audit', () => {
@@ -257,12 +346,17 @@ describe('real-page ONNX bubble detector audit', () => {
           panelDetector: panelRoute.detector,
           panels: panelRoute.regions,
           bubbleCandidates: intersectionAudit.candidates,
-          note: 'BBox overlap with multiple panel bounding boxes is diagnostic only; irregular panel polygon clipping is not yet applied.'
+          productionCounts: {
+            bubbles: intersectionAudit.production.bubbles.length,
+            innerText: intersectionAudit.production.innerText.length,
+            freeText: intersectionAudit.production.freeText.length,
+          },
+          note: 'Bubble candidates use the app score filters, same-class NMS (IoU 0.55), minimum box size, and exact polygon clipping against panel regions. A candidate overlaps at least 8% of its own area in two or more panels.'
         }, null, 2)
       );
       console.log(
         `[panel-bubble-intersections] ${name} | panels=${panelRoute.regions.length} | ` +
-        `bubbleCandidates=${intersectionAudit.candidates.filter((d) => d.candidate).length}`
+        `filteredBubbles=${intersectionAudit.production.bubbles.length} | cutCandidates=${intersectionAudit.candidates.filter((d) => d.candidate).length}`
       );
       const counts = CLASS_NAMES.map((_, classId) =>
         result.detections.filter((d) => d.classId === classId).length
@@ -281,6 +375,11 @@ describe('real-page ONNX bubble detector audit', () => {
         height: canvas.height,
         inferenceMs: Number(result.inferenceMs.toFixed(1)),
         counts: { bubble: counts[0], innerText: counts[1], freeText: counts[2] },
+        productionCounts: {
+          bubble: intersectionAudit.production.bubbles.length,
+          innerText: intersectionAudit.production.innerText.length,
+          freeText: intersectionAudit.production.freeText.length,
+        },
         detections: byConfidence,
       });
       const overlay = renderAudit(canvas, result.detections);
