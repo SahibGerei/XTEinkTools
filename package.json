@@ -18,7 +18,8 @@
     "test:screen-ratio-fallback": "bun test tests/screenRatioFallback.test.ts",
     "test:real-page-bubble-detector-audit": "bun test tests/realPageBubbleDetectorAudit.test.ts",
     "test:bubble-restoration-mask": "bun test tests/bubbleRestoration.test.ts",
-    "test:virtual-frame-c": "bun test tests/virtualFrameExperiment.test.ts"
+    "test:virtual-frame-c": "bun test tests/virtualFrameExperiment.test.ts",
+    "test:virtual-frame-abc": "bun test tests/virtualFrameAbcComparison.test.ts"
   },
   "dependencies": {
     "@types/spark-md5": "^3.0.5",
