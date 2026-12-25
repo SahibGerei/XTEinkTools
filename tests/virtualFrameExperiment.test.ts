@@ -205,4 +205,41 @@ describe('isolated virtual-frame C+ experiment', () => {
     expect(result.quality.reasons).toContain('fewer_than_two_regions');
     expect(result.boundaryAudits).toHaveLength(0);
   });
+
+  test('supports zero padding without invalid indices or frame writes', () => {
+    const source = makePage();
+    const frame = createVirtualFrameCanvas(W, H, source, {
+      padding: 0, frameThickness: 2,
+    });
+    expect(frame.width).toBe(W);
+    expect(frame.height).toBe(H);
+    expect(frame.offsetX).toBe(0);
+    expect(frame.offsetY).toBe(0);
+    expect(frame.padding).toBe(0);
+    expect(frame.frameThickness).toBe(0);
+    expect(frame.pixels).toEqual(source);
+  });
+
+  test('preserves logical ARGB words including partial alpha and exposes frame metadata', () => {
+    const source = new Uint32Array(W * H);
+    source.fill(0x7f123456);
+    const before = new Uint32Array(source);
+    const frame = createVirtualFrameCanvas(W, H, source, {
+      padding: 3, frameThickness: 2,
+    });
+    expect(source).toEqual(before);
+    expect(frame.padding).toBe(3);
+    expect(frame.padX).toBe(3);
+    expect(frame.padY).toBe(3);
+    expect(frame.frameThickness).toBe(2);
+    expect(frame.pixels[3 * frame.width + 3]).toBe(0x7f123456);
+  });
+
+  test('treats a one-pixel near-page boundary as page-edge within tolerance', () => {
+    const audit = auditRegionsOnOriginal(W, H, makePage(), [
+      { left: 1, top: 0, right: 20, bottom: H,
+        polygon: [{ x: 1, y: 0 }, { x: 20, y: 0 }, { x: 20, y: H }, { x: 1, y: H }] },
+    ]);
+    expect(audit[0].edges.some(edge => edge.pageEdge && edge.status === 'page-edge')).toBe(true);
+  });
 });
