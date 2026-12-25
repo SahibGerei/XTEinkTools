@@ -146,13 +146,18 @@ describe('isolated virtual-frame C+ experiment', () => {
         polygon: [{ x: 3, y: 13 }, { x: 33, y: 3 }, { x: 43, y: 23 }, { x: 13, y: 33 }] },
       { left: 0, top: 0, right: 1, bottom: 1,
         polygon: [{ x: 100, y: 2 }, { x: 110, y: 2 }, { x: 110, y: 12 }] },
+      { left: 0, top: 0, right: 1, bottom: 1,
+        polygon: [{ x: 28, y: 8 }, { x: 48, y: 8 }, { x: 48, y: 38 }, { x: 28, y: 38 }] },
     ], frame);
-    expect(mapped).toHaveLength(1);
+    expect(mapped).toHaveLength(2);
     expect(mapped[0].left).toBe(0);
     expect(mapped[0].top).toBe(0);
     expect(mapped[0].right).toBe(35);
     expect(mapped[0].bottom).toBe(25);
     expect(mapped[0].polygon?.every(p => p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H)).toBe(true);
+    // The surviving second candidate remains after the first: mapping never sorts RTL/LTR order.
+    expect(mapped[1].left).toBe(20);
+    expect(mapped[1].right).toBe(40);
   });
 
   test('padding-only pixel noise cannot self-confirm or alter source quality', () => {
