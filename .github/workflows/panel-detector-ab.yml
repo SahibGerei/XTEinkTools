@@ -1,0 +1,47 @@
+name: Panel detector baseline vs experiment audit
+
+on:
+  push:
+    branches: [audit/panel-detector-ab]
+    paths:
+      - ".github/workflows/panel-detector-ab.yml"
+      - "scripts/panel-detector-ab.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  compare-panel-detectors:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout audit harness
+        uses: actions/checkout@v4
+      - name: Checkout release baseline
+        uses: actions/checkout@v4
+        with:
+          ref: f629bf369e616ef65eea81887ce48767e84c7569
+          path: baseline
+      - name: Checkout experimental snapshot
+        uses: actions/checkout@v4
+        with:
+          ref: c34c7e8905bf7fdc92663676b4df3b51b66d7ec0
+          path: experimental
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install audit dependencies
+        run: |
+          bun install
+          npm install --no-save --package-lock=false @napi-rs/canvas@0.1.80
+      - name: Run identical 16-page corpus through both routers
+        env:
+          XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
+        run: bun run scripts/panel-detector-ab.ts
+      - name: Upload comparison JSON and overlays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel-detector-ab-audit
+          path: panel-detector-ab-audit/
+          if-no-files-found: error
+          retention-days: 30
