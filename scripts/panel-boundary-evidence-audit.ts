@@ -19,18 +19,18 @@ function clamp(v: number, lo: number, hi: number): number { return Math.max(lo, 
 function horizontalEvidence(data: Uint8ClampedArray, w: number, h: number): Segment[] {
   const raw: { y: number; x: number; score: number }[] = [];
   for (let y = 10; y < h - 10; y++) {
-    for (let x = 5; x < w - 5; x += 2) {
+    for (let x = 5; x < w - 5; x += 3) {
       let bright = 0, total = 0, aboveDark = 0, belowDark = 0;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -4; dx <= 4; dx++) {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) {
         if (grayAt(data, w, x + dx, y + dy) >= 224) bright++;
         total++;
       }
-      for (let dy = 6; dy <= 10; dy++) for (let dx = -3; dx <= 3; dx++) {
+      for (let dy = 5; dy <= 7; dy++) for (let dx = -2; dx <= 2; dx++) {
         if (grayAt(data, w, x + dx, y - dy) <= 105) aboveDark++;
         if (grayAt(data, w, x + dx, y + dy) <= 105) belowDark++;
       }
       const whiteRatio = bright / total;
-      const flank = Math.max(aboveDark, belowDark) / 35;
+      const flank = Math.max(aboveDark, belowDark) / 15;
       const score = whiteRatio * Math.min(1, flank / 0.35);
       if (whiteRatio >= 0.78 && flank >= 0.18) raw.push({ y, x, score });
     }
@@ -40,18 +40,18 @@ function horizontalEvidence(data: Uint8ClampedArray, w: number, h: number): Segm
 function verticalEvidence(data: Uint8ClampedArray, w: number, h: number): Segment[] {
   const raw: { y: number; x: number; score: number }[] = [];
   for (let x = 10; x < w - 10; x++) {
-    for (let y = 5; y < h - 5; y += 2) {
+    for (let y = 5; y < h - 5; y += 3) {
       let bright = 0, total = 0, leftDark = 0, rightDark = 0;
-      for (let dx = -2; dx <= 2; dx++) for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -2; dy <= 2; dy++) {
         if (grayAt(data, w, x + dx, y + dy) >= 224) bright++;
         total++;
       }
-      for (let dx = 6; dx <= 10; dx++) for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = 5; dx <= 7; dx++) for (let dy = -2; dy <= 2; dy++) {
         if (grayAt(data, w, x - dx, y + dy) <= 105) leftDark++;
         if (grayAt(data, w, x + dx, y + dy) <= 105) rightDark++;
       }
       const whiteRatio = bright / total;
-      const flank = Math.max(leftDark, rightDark) / 35;
+      const flank = Math.max(leftDark, rightDark) / 15;
       const score = whiteRatio * Math.min(1, flank / 0.35);
       if (whiteRatio >= 0.78 && flank >= 0.18) raw.push({ y, x, score });
     }
