@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildConservativeBubbleMask } from '../src/lib/bubbleRestoration';
+import { buildConservativeBubbleMask, compositeMaskedSource } from '../src/lib/bubbleRestoration';
 
 function makeFixture() {
   const width = 100;
@@ -65,5 +65,43 @@ describe('conservative bubble restoration mask prototype', () => {
         { x: 5, y: 5 }
       )
     ).toBeNull();
+  });
+});
+
+
+describe('masked bubble pixel compositing', () => {
+  test('copies only masked source pixels and leaves surrounding artwork unchanged', () => {
+    const width = 4;
+    const height = 2;
+    const destination = new Uint8ClampedArray(width * height * 4);
+    const source = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      destination.set([30, 40, 50, 255], i * 4);
+      source.set([220, 210, 200, 255], i * 4);
+    }
+    const originalDestination = new Uint8ClampedArray(destination);
+    const mask = new Uint8Array(width * height);
+    mask[1] = 255;
+    mask[5] = 128;
+
+    const result = compositeMaskedSource(destination, source, mask, width, height);
+    expect(result).not.toBeNull();
+    expect(Array.from(result!.slice(0, 4))).toEqual(Array.from(originalDestination.slice(0, 4)));
+    expect(Array.from(result!.slice(4, 8))).toEqual([220, 210, 200, 255]);
+    expect(result![5 * 4]).toBeGreaterThan(30);
+    expect(result![5 * 4]).toBeLessThan(220);
+    expect(Array.from(destination)).toEqual(Array.from(originalDestination));
+    expect(source[4]).toBe(220);
+  });
+
+  test('rejects mismatched buffers instead of partially compositing', () => {
+    const result = compositeMaskedSource(
+      new Uint8ClampedArray(16),
+      new Uint8ClampedArray(12),
+      new Uint8Array(4),
+      2,
+      2
+    );
+    expect(result).toBeNull();
   });
 });
