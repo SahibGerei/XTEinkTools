@@ -2,12 +2,13 @@ name: Panel detector baseline vs experiment audit
 
 on:
   push:
-    branches: [audit/panel-detector-ab]
+    branches: [audit/panel-boundary-evidence]
     paths:
       - ".github/workflows/panel-detector-ab.yml"
       - "scripts/panel-detector-ab.ts"
       - "scripts/panel-detector-diagnostics.ts"
       - "scripts/hybrid-topology-mask-audit.ts"
+      - "scripts/panel-boundary-evidence-audit.ts"
 
 permissions:
   contents: read
@@ -47,6 +48,10 @@ jobs:
         env:
           XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
         run: bun run scripts/hybrid-topology-mask-audit.ts
+      - name: Extract local boundary evidence without panel inference
+        env:
+          XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
+        run: bun run scripts/panel-boundary-evidence-audit.ts
       - name: Upload comparison JSON, overlays and mask diagnostics
         if: always()
         uses: actions/upload-artifact@v4
