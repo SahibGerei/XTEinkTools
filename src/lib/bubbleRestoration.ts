@@ -120,3 +120,56 @@ export function buildConservativeBubbleMask(
     componentPixels: tail,
   };
 }
+
+
+/**
+ * Composite pixels from the original page onto a panel fragment through a
+ * page-sized mask. The destination is cloned; neither input buffer is mutated.
+ * Fully masked pixels are copied exactly, while partial mask values blend.
+ */
+export function compositeMaskedSource(
+  destinationRgba: Uint8ClampedArray,
+  sourceRgba: Uint8ClampedArray,
+  mask: Uint8Array,
+  width: number,
+  height: number
+): Uint8ClampedArray | null {
+  const byteLength = width * height * 4;
+  if (
+    !Number.isInteger(width) || !Number.isInteger(height) ||
+    width <= 0 || height <= 0 ||
+    destinationRgba.length !== byteLength ||
+    sourceRgba.length !== byteLength ||
+    mask.length !== width * height
+  ) return null;
+
+  const output = new Uint8ClampedArray(destinationRgba);
+  for (let i = 0; i < mask.length; i++) {
+    const coverage = mask[i] / 255;
+    if (coverage <= 0) continue;
+    const p = i * 4;
+    if (coverage >= 1) {
+      output[p] = sourceRgba[p];
+      output[p + 1] = sourceRgba[p + 1];
+      output[p + 2] = sourceRgba[p + 2];
+      output[p + 3] = sourceRgba[p + 3];
+      continue;
+    }
+
+    const sourceAlpha = (sourceRgba[p + 3] / 255) * coverage;
+    const destAlpha = output[p + 3] / 255;
+    const outAlpha = sourceAlpha + destAlpha * (1 - sourceAlpha);
+    if (outAlpha <= 0) {
+      output.fill(0, p, p + 4);
+      continue;
+    }
+    for (let channel = 0; channel < 3; channel++) {
+      const premultiplied =
+        sourceRgba[p + channel] * sourceAlpha +
+        output[p + channel] * destAlpha * (1 - sourceAlpha);
+      output[p + channel] = premultiplied / outAlpha;
+    }
+    output[p + 3] = outAlpha * 255;
+  }
+  return output;
+}
