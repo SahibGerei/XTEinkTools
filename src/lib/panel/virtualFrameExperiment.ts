@@ -18,6 +18,10 @@ export interface VirtualFrameCanvas {
   offsetY: number;
   originalWidth: number;
   originalHeight: number;
+  padX: number;
+  padY: number;
+  padding?: number;
+  frameThickness: number;
 }
 
 export interface BoundaryEdgeAudit {
@@ -45,6 +49,8 @@ export interface VirtualFrameExperimentResult<T> {
   boundaryAudits: PanelOriginalAudit[];
 }
 
+// Pixel words use the same logical 0xAARRGGBB packing as imageDataToArgb().
+// Uint32 numeric reads are endian-independent; do not reinterpret as raw bytes.
 function gray(argb: number): number {
   return (((argb >>> 16) & 255) * 299 +
     ((argb >>> 8) & 255) * 587 +
@@ -69,9 +75,9 @@ export function createVirtualFrameCanvas(
     throw new Error('Source pixel buffer length does not match dimensions');
   }
 
-  const basePadding = Math.max(1, Math.floor(options.padding ?? 24));
-  const padX = Math.max(1, Math.floor(options.padX ?? basePadding));
-  const padY = Math.max(1, Math.floor(options.padY ?? basePadding));
+  const basePadding = Math.max(0, Math.floor(options.padding ?? 24));
+  const padX = Math.max(0, Math.floor(options.padX ?? basePadding));
+  const padY = Math.max(0, Math.floor(options.padY ?? basePadding));
   const frameThickness = Math.max(0, Math.min(padX, padY, Math.floor(options.frameThickness ?? 2)));
   const backgroundArgb = (options.backgroundArgb ?? 0xffffffff) >>> 0;
   const frameArgb = (options.frameArgb ?? 0xff000000) >>> 0;
@@ -112,6 +118,10 @@ export function createVirtualFrameCanvas(
     offsetY: padY,
     originalWidth: width,
     originalHeight: height,
+    padX,
+    padY,
+    ...(padX === padY ? { padding: padX } : {}),
+    frameThickness,
   };
 }
 
@@ -223,7 +233,10 @@ export function clipPolygonToPage(
   points = clipAgainst(points, (p) => p.y <= height, (a, b) => ({
     x: a.x + (b.x - a.x) * ((height - a.y) / (b.y - a.y)), y: height,
   }));
-  points = cleanPolygon(points);
+  points = cleanPolygon(points).map((p) => ({
+    x: Math.abs(p.x) < 1e-7 ? 0 : Math.abs(p.x - width) < 1e-7 ? width : p.x,
+    y: Math.abs(p.y) < 1e-7 ? 0 : Math.abs(p.y - height) < 1e-7 ? height : p.y,
+  }));
   if (points.length < 3 || polygonArea(points) < 1 || !isSimplePolygon(points)) return [];
   return points;
 }
@@ -339,6 +352,9 @@ export function auditRegionsOnOriginal(
   argb: Uint32Array,
   regions: PanelRegion[]
 ): PanelOriginalAudit[] {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new Error('Invalid original dimensions');
+  }
   if (argb.length !== width * height) throw new Error('Original pixel buffer length mismatch');
   return regions.map((region, regionIndex) => {
     const polygon = polygonForRegion(region);
