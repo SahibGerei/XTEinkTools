@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { loadImage } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { routePanelDetection as baseRoute, detectJunctionTopology as baseJunction } from '../baseline/src/lib/panel/router';
 import { imageDataToArgb as baseToArgb } from '../baseline/src/lib/panel/utils';
 import { detectRowLocal as baseRow, hasConfirmedFullWidthGutters as baseGutters } from '../baseline/src/lib/panel/rowLocal';
@@ -29,8 +29,7 @@ async function main() {
   const response = await fetch(URL, { headers: { Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github.raw', 'X-GitHub-Api-Version': '2022-11-28' } });
   if (!response.ok) throw new Error(`Fixture download failed: HTTP ${response.status}`);
   const image = await loadImage(Buffer.from(await response.arrayBuffer()));
-  const rgba = createImageData(image.width, image.height);
-  const canvas = new OffscreenCanvas(image.width, image.height);
+  const canvas = createCanvas(image.width, image.height);
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(image, 0, 0);
   const data = ctx.getImageData(0, 0, image.width, image.height).data;
@@ -69,5 +68,4 @@ async function main() {
   console.log('[panel-diagnostics] ' + JSON.stringify(Object.fromEntries(Object.entries(report.variants).map(([k,v]: any) => [k, {pageType:v.route.pageType, detector:v.route.detector, candidates:Object.fromEntries(['rowLocal','topologyContact','hybridTopology','localZone','threeBand','fullWidthBands','recursiveJunction'].map(n => [n, v[n] ? {count:v[n].count, accepted:v[n].quality.accepted, reasons:v[n].quality.reasons, score:v[n].quality.score} : null]))}] ))));
 }
 
-function createImageData(width: number, height: number) { return { width, height }; }
 await main();
