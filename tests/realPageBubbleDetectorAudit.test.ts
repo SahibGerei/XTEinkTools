@@ -283,7 +283,6 @@ describe('real-page ONNX bubble detector audit', () => {
         counts: { bubble: counts[0], innerText: counts[1], freeText: counts[2] },
         detections: byConfidence,
       });
-      const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
       const overlay = renderAudit(canvas, result.detections);
       await writeFile(join(OUTPUT_DIR, `${safeName}__detections.png`), overlay.toBuffer('image/png'));
       await writeFile(
