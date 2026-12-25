@@ -111,4 +111,81 @@ describe('isolated virtual-frame C+ experiment', () => {
     expect(result.quality).toBeDefined();
     expect(result.boundaryAudits).toHaveLength(2);
   });
+  test('supports asymmetric padding and clamps frame thickness to the smaller padding axis', () => {
+    const frame = createVirtualFrameCanvas(W, H, makePage(), {
+      padX: 5, padY: 9, frameThickness: 20,
+    });
+    expect(frame.width).toBe(W + 10);
+    expect(frame.height).toBe(H + 18);
+    expect(frame.offsetX).toBe(5);
+    expect(frame.offsetY).toBe(9);
+    // The frame stays outside the source even when requested thickness exceeds padding.
+    expect(frame.pixels[8 * frame.width + 5]).toBe(0xff000000);
+    expect(frame.pixels[9 * frame.width + 5]).not.toBe(0xff000000);
+  });
+
+  test('rejects fully external, zero-area, collinear and self-intersecting mapped polygons', () => {
+    const frame = createVirtualFrameCanvas(W, H, makePage(), { padding: 8 });
+    const invalid: PanelRegion[] = [
+      { left: 60, top: 4, right: 70, bottom: 20,
+        polygon: [{ x: 60, y: 4 }, { x: 70, y: 4 }, { x: 70, y: 20 }, { x: 60, y: 20 }] },
+      { left: 2, top: 2, right: 8, bottom: 2,
+        polygon: [{ x: 2, y: 2 }, { x: 5, y: 2 }, { x: 8, y: 2 }] },
+      { left: 2, top: 2, right: 8, bottom: 8,
+        polygon: [{ x: 2, y: 2 }, { x: 8, y: 8 }, { x: 2, y: 8 }, { x: 8, y: 2 }] },
+    ];
+    expect(mapRegionsToOriginal(invalid, frame)).toHaveLength(0);
+  });
+
+  test('recomputes bbox from the clipped slanted polygon and preserves survivor order', () => {
+    const frame = createVirtualFrameCanvas(W, H, makePage(), { padding: 8 });
+    const mapped = mapRegionsToOriginal([
+      { left: 0, top: 0, right: 1, bottom: 1,
+        polygon: [{ x: 90, y: 90 }, { x: 100, y: 90 }, { x: 100, y: 100 }] },
+      { left: 0, top: 0, right: 99, bottom: 99,
+        polygon: [{ x: 3, y: 13 }, { x: 33, y: 3 }, { x: 43, y: 23 }, { x: 13, y: 33 }] },
+      { left: 0, top: 0, right: 1, bottom: 1,
+        polygon: [{ x: 100, y: 2 }, { x: 110, y: 2 }, { x: 110, y: 12 }] },
+    ], frame);
+    expect(mapped).toHaveLength(1);
+    expect(mapped[0].left).toBe(0);
+    expect(mapped[0].top).toBe(0);
+    expect(mapped[0].right).toBe(35);
+    expect(mapped[0].bottom).toBe(25);
+    expect(mapped[0].polygon?.every(p => p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H)).toBe(true);
+  });
+
+  test('padding-only pixel noise cannot self-confirm or alter source quality', () => {
+    const original = makePage();
+    const run = (noise: boolean) => runVirtualFrameCExperiment(
+      W, H, original,
+      (_width, _height, pixels) => {
+        if (noise) {
+          for (let y = 0; y < pixels.length; y++) {
+            if (y < 8 * (W + 16) || y >= (H + 8) * (W + 16)) pixels[y] = 0xff000000;
+          }
+        }
+        return { regions: [
+          { left: 8, top: 8, right: 28, bottom: 38 },
+          { left: 28, top: 8, right: 48, bottom: 38 },
+        ] };
+      },
+      { padding: 8, frameThickness: 2 }
+    );
+    const clean = run(false);
+    const noisy = run(true);
+    expect(noisy.quality).toEqual(clean.quality);
+  });
+
+  test('does not treat a page edge as supported evidence for either adjacent region', () => {
+    const audit = auditRegionsOnOriginal(W, H, makePage(), [
+      { left: 0, top: 0, right: 20, bottom: H },
+      { left: 20, top: 0, right: W, bottom: H },
+    ]);
+    for (const region of audit) {
+      expect(region.edges.filter(edge => edge.pageEdge).every(edge => edge.status === 'page-edge' && edge.support === 0)).toBe(true);
+    }
+    expect(audit[1].edges.some(edge => edge.status === 'supported' && !edge.pageEdge)).toBe(true);
+  });
+
 });
