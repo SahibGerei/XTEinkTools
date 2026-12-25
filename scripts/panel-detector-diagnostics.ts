@@ -20,7 +20,7 @@ import { detectThreeBand as expThree, detectFullWidthReadingBands as expFull } f
 import { screenRatioHorizontalFallback as expRatio } from '../experimental/src/lib/panel/screenRatioFallback';
 import { assessQuality as expQuality } from '../experimental/src/lib/panel/qualityEvaluator';
 
-const NAME = '1493356440_0.27364200.webp';
+const NAME = '1493356440_0.27364200.webp'; // user-annotated five-panel ground truth
 const TOKEN = process.env.XTEINK_TEST_DATA_TOKEN;
 const URL = 'https://api.github.com/repos/SahibGerei/XTEinkTools-test-data/contents/public/samples/' + encodeURIComponent(NAME) + '?ref=e7c3f036367374c8a9c27941ae7d7b283ff94bb6';
 
