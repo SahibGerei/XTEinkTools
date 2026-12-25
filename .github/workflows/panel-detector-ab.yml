@@ -7,6 +7,7 @@ on:
       - ".github/workflows/panel-detector-ab.yml"
       - "scripts/panel-detector-ab.ts"
       - "scripts/panel-detector-diagnostics.ts"
+      - "scripts/hybrid-topology-mask-audit.ts"
 
 permissions:
   contents: read
@@ -42,11 +43,17 @@ jobs:
         env:
           XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
         run: bun run scripts/panel-detector-diagnostics.ts
-      - name: Upload comparison JSON and overlays
+      - name: Audit hybrid topology masks and connected components
+        env:
+          XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
+        run: bun run scripts/hybrid-topology-mask-audit.ts
+      - name: Upload comparison JSON, overlays and mask diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: panel-detector-ab-audit
-          path: panel-detector-ab-audit/
+          path: |
+            panel-detector-ab-audit/
+            panel-detector-ab-diagnostics/
           if-no-files-found: error
           retention-days: 30
