@@ -3,6 +3,8 @@ import { assessQuality, type QualityAssessment } from './qualityEvaluator';
 
 export interface VirtualFrameOptions {
   padding?: number;
+  padX?: number;
+  padY?: number;
   frameThickness?: number;
   backgroundArgb?: number;
   frameArgb?: number;
@@ -67,28 +69,30 @@ export function createVirtualFrameCanvas(
     throw new Error('Source pixel buffer length does not match dimensions');
   }
 
-  const padding = Math.max(1, Math.floor(options.padding ?? 24));
-  const frameThickness = Math.max(0, Math.min(padding, Math.floor(options.frameThickness ?? 2)));
+  const basePadding = Math.max(1, Math.floor(options.padding ?? 24));
+  const padX = Math.max(1, Math.floor(options.padX ?? basePadding));
+  const padY = Math.max(1, Math.floor(options.padY ?? basePadding));
+  const frameThickness = Math.max(0, Math.min(padX, padY, Math.floor(options.frameThickness ?? 2)));
   const backgroundArgb = (options.backgroundArgb ?? 0xffffffff) >>> 0;
   const frameArgb = (options.frameArgb ?? 0xff000000) >>> 0;
-  const canvasWidth = width + padding * 2;
-  const canvasHeight = height + padding * 2;
+  const canvasWidth = width + padX * 2;
+  const canvasHeight = height + padY * 2;
   const pixels = new Uint32Array(canvasWidth * canvasHeight);
   pixels.fill(backgroundArgb);
 
   for (let y = 0; y < height; y++) {
     pixels.set(
       argb.subarray(y * width, (y + 1) * width),
-      (y + padding) * canvasWidth + padding
+      (y + padY) * canvasWidth + padX
     );
   }
 
   // Draw a closed frame just outside the source rectangle, never over it.
   for (let t = 0; t < frameThickness; t++) {
-    const left = padding - 1 - t;
-    const right = padding + width + t;
-    const top = padding - 1 - t;
-    const bottom = padding + height + t;
+    const left = padX - 1 - t;
+    const right = padX + width + t;
+    const top = padY - 1 - t;
+    const bottom = padY + height + t;
     if (left < 0 || top < 0 || right >= canvasWidth || bottom >= canvasHeight) continue;
     for (let x = left; x <= right; x++) {
       pixels[top * canvasWidth + x] = frameArgb;
@@ -104,8 +108,8 @@ export function createVirtualFrameCanvas(
     width: canvasWidth,
     height: canvasHeight,
     pixels,
-    offsetX: padding,
-    offsetY: padding,
+    offsetX: padX,
+    offsetY: padY,
     originalWidth: width,
     originalHeight: height,
   };
@@ -144,13 +148,69 @@ function clipAgainst(
   return output;
 }
 
+
+function samePoint(a: Point, b: Point): boolean {
+  return Math.abs(a.x - b.x) < 1e-7 && Math.abs(a.y - b.y) < 1e-7;
+}
+
+function cleanPolygon(points: Point[]): Point[] {
+  const deduped: Point[] = [];
+  for (const point of points) {
+    if (!deduped.length || !samePoint(deduped[deduped.length - 1], point)) deduped.push(point);
+  }
+  if (deduped.length > 1 && samePoint(deduped[0], deduped[deduped.length - 1])) deduped.pop();
+  let changed = true;
+  while (changed && deduped.length >= 3) {
+    changed = false;
+    for (let i = 0; i < deduped.length; i++) {
+      const a = deduped[(i + deduped.length - 1) % deduped.length];
+      const b = deduped[i];
+      const c = deduped[(i + 1) % deduped.length];
+      const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (Math.abs(cross) < 1e-7) {
+        deduped.splice(i, 1);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return deduped;
+}
+
+function orientation(a: Point, b: Point, c: Point): number {
+  const value = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  return Math.abs(value) < 1e-7 ? 0 : value > 0 ? 1 : -1;
+}
+
+function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
+  const o1 = orientation(a, b, c);
+  const o2 = orientation(a, b, d);
+  const o3 = orientation(c, d, a);
+  const o4 = orientation(c, d, b);
+  return o1 !== o2 && o3 !== o4;
+}
+
+function isSimplePolygon(points: Point[]): boolean {
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    for (let j = i + 1; j < points.length; j++) {
+      if (j === i || j === (i + 1) % points.length || (j + 1) % points.length === i) continue;
+      const c = points[j], d = points[(j + 1) % points.length];
+      if (segmentsIntersect(a, b, c, d)) return false;
+    }
+  }
+  return true;
+}
+
 /** Sutherland-Hodgman clipping against the original page rectangle. */
 export function clipPolygonToPage(
   polygon: Point[],
   width: number,
   height: number
 ): Point[] {
-  let points = polygon.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return [];
+  let points = cleanPolygon(polygon.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
+  if (points.length < 3 || polygonArea(points) < 1 || !isSimplePolygon(points)) return [];
   points = clipAgainst(points, (p) => p.x >= 0, (a, b) => ({
     x: 0, y: a.y + (b.y - a.y) * ((0 - a.x) / (b.x - a.x)),
   }));
@@ -163,6 +223,8 @@ export function clipPolygonToPage(
   points = clipAgainst(points, (p) => p.y <= height, (a, b) => ({
     x: a.x + (b.x - a.x) * ((height - a.y) / (b.y - a.y)), y: height,
   }));
+  points = cleanPolygon(points);
+  if (points.length < 3 || polygonArea(points) < 1 || !isSimplePolygon(points)) return [];
   return points;
 }
 
