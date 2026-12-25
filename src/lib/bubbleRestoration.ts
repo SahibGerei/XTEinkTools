@@ -59,27 +59,42 @@ export function buildConservativeBubbleMask(
   const queue = new Int32Array(area);
   let head = 0;
   let tail = 0;
+  let touchesSearchBoundary = false;
   queue[tail++] = seedIndex;
   visited[seedIndex] = 1;
   while (head < tail) {
     const index = queue[head++];
     const x = index % rw;
     const y = Math.floor(index / rw);
-    const neighbors = [
-      y > 0 ? index - rw : -1,
-      y + 1 < rh ? index + rw : -1,
-      x > 0 ? index - 1 : -1,
-      x + 1 < rw ? index + 1 : -1,
-    ];
-    for (const next of neighbors) {
-      if (next < 0 || visited[next] || !pixelIsBright((top + Math.floor(next / rw)) * width + left + (next % rw))) continue;
+    if (x === 0 || y === 0 || x === rw - 1 || y === rh - 1) touchesSearchBoundary = true;
+
+    // Inline the four neighbours to avoid allocating an array for every visited pixel.
+    const up = index - rw;
+    if (y > 0 && !visited[up] && pixelIsBright((top + y - 1) * width + left + x)) {
+      visited[up] = 1;
+      queue[tail++] = up;
+    }
+    const down = index + rw;
+    if (y + 1 < rh && !visited[down] && pixelIsBright((top + y + 1) * width + left + x)) {
+      visited[down] = 1;
+      queue[tail++] = down;
+    }
+    const previous = index - 1;
+    if (x > 0 && !visited[previous] && pixelIsBright((top + y) * width + left + x - 1)) {
+      visited[previous] = 1;
+      queue[tail++] = previous;
+    }
+    const next = index + 1;
+    if (x + 1 < rw && !visited[next] && pixelIsBright((top + y) * width + left + x + 1)) {
       visited[next] = 1;
       queue[tail++] = next;
     }
   }
 
-  // Reject tiny highlights and components that likely escaped through an open contour.
-  if (tail < Math.max(12, area * 0.015) || tail > area * 0.78) return null;
+  // A component reaching the search-box edge may have escaped through an open
+  // balloon contour or been clipped by the detector box. Fail closed rather than
+  // restoring an unknown amount of neighbouring artwork.
+  if (touchesSearchBoundary || tail < Math.max(12, area * 0.015) || tail > area * 0.78) return null;
 
   const expanded = new Uint8Array(area);
   for (let i = 0; i < area; i++) {
