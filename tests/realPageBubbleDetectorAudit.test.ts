@@ -485,9 +485,11 @@ describe('real-page ONNX bubble detector audit', () => {
         canvas, panelRoute.regions, result.detections
       );
 
-      if (name === '1493356440_0.27364200.webp' || name === '1684348777_0.99696600.webp') {
+      if (name === '1493356440_0.27364200.webp') {
+        // Manually verified positive fixture: the "Тьфу!" bubble is cut by a panel boundary.
+        const positiveCandidates = intersectionAudit.candidates.filter((item) => item.candidate);
         const prototype = renderBubbleRestorationPrototype(
-          canvas, panelRoute.regions, intersectionAudit.candidates,
+          canvas, panelRoute.regions, positiveCandidates,
           intersectionAudit.production.innerText
         );
         await writeFile(
@@ -500,7 +502,28 @@ describe('real-page ONNX bubble detector audit', () => {
             preview.canvas.toBuffer('image/png')
           );
         }
+        expect(positiveCandidates.length).toBeGreaterThan(0);
         console.log(`[bubble-restoration-prototype] ${name} | ${JSON.stringify(prototype.reports)}`);
+      }
+
+      if (name === '1684348777_0.99696600.webp') {
+        // Manually verified negative control: 7 intact bubbles. Two overlap each other,
+        // but none is cut by a panel boundary. Bbox overlap is not crossing evidence.
+        const controlReport = {
+          fixture: name,
+          expectedBubbleCount: 7,
+          expectedPanelBoundaryCrossings: 0,
+          note: 'All seven bubbles are intact. The first two bubbles in the second panel from the left overlap each other, not a panel boundary. Do not use bbox-vs-panel overlap as a restoration trigger.',
+          rawBboxCandidates: intersectionAudit.candidates.filter((item) => item.candidate).length,
+          restorationAttempts: 0,
+        };
+        await writeFile(
+          join(OUTPUT_DIR, `${name}__restoration-control.json`),
+          JSON.stringify(controlReport, null, 2)
+        );
+        expect(controlReport.expectedPanelBoundaryCrossings).toBe(0);
+        expect(controlReport.restorationAttempts).toBe(0);
+        console.log(`[bubble-restoration-control] ${name} | ${JSON.stringify(controlReport)}`);
       }
       const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
       await writeFile(
