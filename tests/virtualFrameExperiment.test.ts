@@ -193,4 +193,16 @@ describe('isolated virtual-frame C+ experiment', () => {
     expect(audit[1].edges.some(edge => edge.status === 'supported' && !edge.pageEdge)).toBe(true);
   });
 
+
+  test('handles an empty detector result without leaking padded coordinates into quality', () => {
+    const result = runVirtualFrameCExperiment(
+      W, H, makePage(),
+      () => ({ regions: [] }),
+      { padX: 11, padY: 6, frameThickness: 6 }
+    );
+    expect(result.regions).toHaveLength(0);
+    expect(result.quality.accepted).toBe(false);
+    expect(result.quality.reasons).toContain('fewer_than_two_regions');
+    expect(result.boundaryAudits).toHaveLength(0);
+  });
 });
