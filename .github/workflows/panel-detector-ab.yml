@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/panel-detector-ab.yml"
       - "scripts/panel-detector-ab.ts"
+      - "scripts/panel-detector-diagnostics.ts"
 
 permissions:
   contents: read
