@@ -1,4 +1,4 @@
-name: Panel detector baseline vs experiment audit
+name: Panel detector dark corridor audit
 
 on:
   push:
