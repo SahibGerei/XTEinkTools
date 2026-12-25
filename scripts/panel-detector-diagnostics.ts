@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { routePanelDetection as baseRoute, detectJunctionTopology as baseJunction } from '../baseline/src/lib/panel/router';
+import { routePanelDetection as baseRoute } from '../baseline/src/lib/panel/router';
 import { imageDataToArgb as baseToArgb } from '../baseline/src/lib/panel/utils';
 import { detectRowLocal as baseRow, hasConfirmedFullWidthGutters as baseGutters } from '../baseline/src/lib/panel/rowLocal';
 import { detectTopologyContact as baseTopology } from '../baseline/src/lib/panel/topologyContact';
@@ -10,7 +10,7 @@ import { detectLocalZone as baseLocal } from '../baseline/src/lib/panel/localZon
 import { detectThreeBand as baseThree, detectFullWidthReadingBands as baseFull } from '../baseline/src/lib/panel/threeBand';
 import { screenRatioHorizontalFallback as baseRatio } from '../baseline/src/lib/panel/screenRatioFallback';
 import { assessQuality as baseQuality } from '../baseline/src/lib/panel/qualityEvaluator';
-import { routePanelDetection as expRoute, detectJunctionTopology as expJunction } from '../experimental/src/lib/panel/router';
+import { routePanelDetection as expRoute } from '../experimental/src/lib/panel/router';
 import { imageDataToArgb as expToArgb } from '../experimental/src/lib/panel/utils';
 import { detectRowLocal as expRow, hasConfirmedFullWidthGutters as expGutters } from '../experimental/src/lib/panel/rowLocal';
 import { detectTopologyContact as expTopology } from '../experimental/src/lib/panel/topologyContact';
@@ -36,8 +36,8 @@ async function main() {
   const report: any = { fixture: NAME, width: image.width, height: image.height, variants: {} };
 
   for (const [label, toArgb, route, row, gutters, topology, hybrid, local, three, full, junction, ratio, quality] of [
-    ['baseline', baseToArgb, baseRoute, baseRow, baseGutters, baseTopology, baseHybrid, baseLocal, baseThree, baseFull, baseJunction, baseRatio, baseQuality],
-    ['experiment', expToArgb, expRoute, expRow, expGutters, expTopology, expHybrid, expLocal, expThree, expFull, expJunction, expRatio, expQuality],
+    ['baseline', baseToArgb, baseRoute, baseRow, baseGutters, baseTopology, baseHybrid, baseLocal, baseThree, baseFull, baseRatio, baseQuality],
+    ['experiment', expToArgb, expRoute, expRow, expGutters, expTopology, expHybrid, expLocal, expThree, expFull, expRatio, expQuality],
   ] as const) {
     const argb = toArgb(data, image.width, image.height);
     const assess = (regions: any[] | null) => regions === null ? null : ({ count: regions.length, quality: quality(image.width, image.height, argb, regions), regions });
@@ -59,13 +59,12 @@ async function main() {
       localZone: assess(localResult),
       threeBand: assess(threeResult),
       fullWidthBands: assess(fullResult),
-      recursiveJunction: assess(junctionResult),
       screenRatioFallback: assess(ratioResult),
     };
   }
   await mkdir('panel-detector-ab-diagnostics', { recursive: true });
   await writeFile(join('panel-detector-ab-diagnostics', '1493356440-diagnostics.json'), JSON.stringify(report, null, 2));
-  console.log('[panel-diagnostics] ' + JSON.stringify(Object.fromEntries(Object.entries(report.variants).map(([k,v]: any) => [k, {pageType:v.route.pageType, detector:v.route.detector, candidates:Object.fromEntries(['rowLocal','topologyContact','hybridTopology','localZone','threeBand','fullWidthBands','recursiveJunction'].map(n => [n, v[n] ? {count:v[n].count, accepted:v[n].quality.accepted, reasons:v[n].quality.reasons, score:v[n].quality.score} : null]))}] ))));
+  console.log('[panel-diagnostics] ' + JSON.stringify(Object.fromEntries(Object.entries(report.variants).map(([k,v]: any) => [k, {pageType:v.route.pageType, detector:v.route.detector, candidates:Object.fromEntries(['rowLocal','topologyContact','hybridTopology','localZone','threeBand','fullWidthBands'].map(n => [n, v[n] ? {count:v[n].count, accepted:v[n].quality.accepted, reasons:v[n].quality.reasons, score:v[n].quality.score} : null]))}] ))));
 }
 
 await main();
