@@ -5,6 +5,7 @@ import * as ort from 'onnxruntime-web/wasm';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { routePanelDetection } from '../src/lib/panel/router';
 import { imageDataToArgb } from '../src/lib/panel/utils';
+import { buildConservativeBubbleMask, compositeMaskedSource } from '../src/lib/bubbleRestoration';
 
 const FIXTURE_API_BASE =
   'https://api.github.com/repos/SahibGerei/XTEinkTools-test-data/contents/public/samples/';
@@ -297,6 +298,151 @@ function renderPanelBubbleIntersections(
   return { canvas: out, candidates, production };
 }
 
+
+function pointInPolygon(point: Point, polygon: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j];
+    const crosses = (a.y > point.y) !== (b.y > point.y) &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / ((b.y - a.y) || 1e-9) + a.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+function findBrightSeed(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  rect: rawRect
+): { x: number; y: number } | null {
+  const left = Math.max(0, Math.ceil(rect.left + (rect.right - rect.left) * 0.2));
+  const right = Math.min(width, Math.floor(rect.right - (rect.right - rect.left) * 0.2));
+  const top = Math.max(0, Math.ceil(rect.top + (rect.bottom - rect.top) * 0.2));
+  const bottom = Math.min(height, Math.floor(rect.bottom - (rect.bottom - rect.top) * 0.2));
+  const cx = (rect.left + rect.right) / 2;
+  const cy = (rect.top + rect.bottom) / 2;
+  let best: { x: number; y: number; score: number } | null = null;
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      const p = (y * width + x) * 4;
+      const luminance = (rgba[p] * 299 + rgba[p + 1] * 587 + rgba[p + 2] * 114) / 1000;
+      if (luminance < 220) continue;
+      const distance = Math.hypot(x - cx, y - cy);
+      const score = luminance - distance * 0.15;
+      if (!best || score > best.score) best = { x, y, score };
+    }
+  }
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+function renderBubbleRestorationPrototype(
+  canvas: ReturnType<typeof createCanvas>,
+  regions: Array<{ left: number; top: number; right: number; bottom: number; polygon?: Point[] }>,
+  candidates: Array<{ rect: rawRect; score: number; candidate: boolean }>,
+  innerText: Array<{ rect: rawRect }>
+) {
+  const width = canvas.width;
+  const height = canvas.height;
+  const source = canvas.getContext('2d').getImageData(0, 0, width, height);
+  const reports: Array<Record<string, unknown>> = [];
+  const previews: Array<{ id: number; canvas: ReturnType<typeof createCanvas> }> = [];
+
+  candidates.filter((item) => item.candidate).forEach((bubble, index) => {
+    const matchingText = innerText
+      .map((text) => ({ text, overlap: intersectionArea(text.rect, bubble.rect) / Math.max(1, rectArea(text.rect)) }))
+      .filter((item) => item.overlap >= 0.3)
+      .sort((a, b) => b.overlap - a.overlap)[0]?.text;
+    const anchor = matchingText
+      ? { x: (matchingText.rect.left + matchingText.rect.right) / 2, y: (matchingText.rect.top + matchingText.rect.bottom) / 2 }
+      : { x: (bubble.rect.left + bubble.rect.right) / 2, y: (bubble.rect.top + bubble.rect.bottom) / 2 };
+    const ownerIndex = regions.findIndex((region) => {
+      const polygon = region.polygon && region.polygon.length >= 3 ? region.polygon : [
+        { x: region.left, y: region.top }, { x: region.right, y: region.top },
+        { x: region.right, y: region.bottom }, { x: region.left, y: region.bottom },
+      ];
+      return pointInPolygon(anchor, polygon);
+    });
+    const owner = ownerIndex >= 0 ? regions[ownerIndex] : regions
+      .map((region, regionIndex) => ({ region, regionIndex, overlap: regionBubbleOverlap(bubble.rect, region) }))
+      .sort((a, b) => b.overlap - a.overlap)[0];
+    const selectedRegion = ownerIndex >= 0 ? regions[ownerIndex] : owner?.region;
+    const selectedIndex = ownerIndex >= 0 ? ownerIndex : owner?.regionIndex ?? -1;
+    const seed = findBrightSeed(source.data, width, height, bubble.rect);
+    if (!seed || !selectedRegion) {
+      reports.push({ index, score: bubble.score, ownerPanel: selectedIndex, status: 'no-safe-seed-or-owner', seed });
+      return;
+    }
+    const mask = buildConservativeBubbleMask(source.data, width, height, bubble.rect, seed);
+    if (!mask) {
+      reports.push({ index, score: bubble.score, ownerPanel: selectedIndex, status: 'mask-rejected', seed });
+      return;
+    }
+
+    const panelCanvas = createCanvas(width, height);
+    const panelContext = panelCanvas.getContext('2d');
+    panelContext.fillStyle = '#ffffff';
+    panelContext.fillRect(0, 0, width, height);
+    panelContext.save();
+    panelContext.beginPath();
+    const polygon = selectedRegion.polygon && selectedRegion.polygon.length >= 3
+      ? selectedRegion.polygon
+      : [
+          { x: selectedRegion.left, y: selectedRegion.top }, { x: selectedRegion.right, y: selectedRegion.top },
+          { x: selectedRegion.right, y: selectedRegion.bottom }, { x: selectedRegion.left, y: selectedRegion.bottom },
+        ];
+    polygon.forEach((point, pointIndex) => {
+      if (pointIndex === 0) panelContext.moveTo(point.x, point.y);
+      else panelContext.lineTo(point.x, point.y);
+    });
+    panelContext.closePath();
+    panelContext.clip();
+    panelContext.drawImage(canvas, 0, 0);
+    panelContext.restore();
+    const panelImage = panelContext.getImageData(0, 0, width, height);
+    const composited = compositeMaskedSource(panelImage.data, source.data, mask.alpha, width, height);
+    if (!composited) {
+      reports.push({ index, score: bubble.score, ownerPanel: selectedIndex, status: 'composite-rejected', seed });
+      return;
+    }
+
+    const cropPad = Math.max(36, Math.round(Math.min(bubble.rect.right - bubble.rect.left, bubble.rect.bottom - bubble.rect.top) * 0.55));
+    const cropLeft = Math.max(0, Math.floor(bubble.rect.left - cropPad));
+    const cropTop = Math.max(0, Math.floor(bubble.rect.top - cropPad));
+    const cropRight = Math.min(width, Math.ceil(bubble.rect.right + cropPad));
+    const cropBottom = Math.min(height, Math.ceil(bubble.rect.bottom + cropPad));
+    const cropWidth = cropRight - cropLeft;
+    const cropHeight = cropBottom - cropTop;
+    const preview = createCanvas(cropWidth * 3, cropHeight);
+    const ctx = preview.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, preview.width, preview.height);
+    ctx.drawImage(canvas, cropLeft, cropTop, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+    ctx.drawImage(panelCanvas, cropLeft, cropTop, cropWidth, cropHeight, cropWidth, 0, cropWidth, cropHeight);
+    const restoredCanvas = createCanvas(width, height);
+    const restoredContext = restoredCanvas.getContext('2d');
+    const restoredImage = restoredContext.createImageData(width, height);
+    restoredImage.data.set(composited);
+    restoredContext.putImageData(restoredImage, 0, 0);
+    ctx.drawImage(restoredCanvas, cropLeft, cropTop, cropWidth, cropHeight, cropWidth * 2, 0, cropWidth, cropHeight);
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ['ORIGINAL', 'OWNER PANEL', 'RESTORED'].forEach((label, labelIndex) => {
+      ctx.fillRect(labelIndex * cropWidth, 0, 150, 26);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, labelIndex * cropWidth + 8, 19);
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    });
+    previews.push({ id: index, canvas: preview });
+    reports.push({
+      index, score: Number(bubble.score.toFixed(4)), ownerPanel: selectedIndex, seed,
+      status: 'mask-built', componentPixels: mask.componentPixels, maskBounds: mask.bounds,
+      bubbleRect: bubble.rect, matchedTextRect: matchingText?.rect ?? null,
+    });
+  });
+  return { reports, previews };
+}
+
 describe('real-page ONNX bubble detector audit', () => {
   beforeAll(async () => {
     const model = await readFile(MODEL_PATH);
@@ -338,6 +484,24 @@ describe('real-page ONNX bubble detector audit', () => {
       const intersectionAudit = renderPanelBubbleIntersections(
         canvas, panelRoute.regions, result.detections
       );
+
+      if (name === '1493356440_0.27364200.webp' || name === '1684348777_0.99696600.webp') {
+        const prototype = renderBubbleRestorationPrototype(
+          canvas, panelRoute.regions, intersectionAudit.candidates,
+          intersectionAudit.production.innerText
+        );
+        await writeFile(
+          join(OUTPUT_DIR, `${name}__restoration-prototype.json`),
+          JSON.stringify(prototype.reports, null, 2)
+        );
+        for (const preview of prototype.previews) {
+          await writeFile(
+            join(OUTPUT_DIR, `${name}__restoration-prototype-${preview.id}.png`),
+            preview.canvas.toBuffer('image/png')
+          );
+        }
+        console.log(`[bubble-restoration-prototype] ${name} | ${JSON.stringify(prototype.reports)}`);
+      }
       const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
       await writeFile(
         join(OUTPUT_DIR, `${safeName}__panel-bubble-intersections.png`),
