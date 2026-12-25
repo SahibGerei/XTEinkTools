@@ -35,7 +35,7 @@ async function main() {
   const data = ctx.getImageData(0, 0, image.width, image.height).data;
   const report: any = { fixture: NAME, width: image.width, height: image.height, variants: {} };
 
-  for (const [label, toArgb, route, row, gutters, topology, hybrid, local, three, full, junction, ratio, quality] of [
+  for (const [label, toArgb, route, row, gutters, topology, hybrid, local, three, full, ratio, quality] of [
     ['baseline', baseToArgb, baseRoute, baseRow, baseGutters, baseTopology, baseHybrid, baseLocal, baseThree, baseFull, baseRatio, baseQuality],
     ['experiment', expToArgb, expRoute, expRow, expGutters, expTopology, expHybrid, expLocal, expThree, expFull, expRatio, expQuality],
   ] as const) {
@@ -47,8 +47,7 @@ async function main() {
     const localResult = local(image.width, image.height, argb, true);
     const threeResult = three(image.width, image.height, argb, true);
     const fullResult = full(image.width, image.height, argb);
-    const junctionResult = junction(image.width, image.height, argb, true);
-    const ratioResult = ratio(image.width, image.height, 800, 480, argb);
+    const ratioResult = ratio(image.width, image.height, 800, 480);
     const routed = route(image.width, image.height, argb, true);
     report.variants[label] = {
       route: { pageType: routed.pageType, detector: routed.detector, ...assess(routed.regions) },
