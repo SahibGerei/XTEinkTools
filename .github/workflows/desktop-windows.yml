@@ -1,5 +1,6 @@
 name: Windows desktop app
-# Release commits publish the portable EXE to the shared v0.2.1-alpha release.
+# Run checks on every relevant change. Build/store the portable EXE only for release commits
+# or when explicitly requested from workflow_dispatch.
 
 on:
   push:
@@ -15,6 +16,12 @@ on:
       - "index.html"
       - ".github/workflows/desktop-windows.yml"
   workflow_dispatch:
+    inputs:
+      build_portable:
+        description: "Build and upload the portable Windows EXE"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -34,8 +41,10 @@ jobs:
       - name: Reading-order regression tests
         run: bun run test:reading-order
       - name: Build single-file portable EXE
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')) }}
         run: bun run desktop:dist
       - name: Verify portable EXE and bundled 7-Zip runtime
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')) }}
         shell: pwsh
         run: |
           $exe = Get-ChildItem release -Filter "XteinkTools-*-x64.exe" | Select-Object -First 1
@@ -53,14 +62,15 @@ jobs:
           Write-Host "Created $($exe.FullName) ($([math]::Round($exe.Length / 1MB, 1)) MB)"
           Write-Host "Verified bundled 7-Zip runtime: $sevenZip and $sevenZipDll"
       - name: Upload single-file EXE
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')) }}
         uses: actions/upload-artifact@v4
         with:
           name: xteink-tools-windows-portable
           path: release/XteinkTools-*-x64.exe
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 14
       - name: Publish Windows portable EXE to GitHub Release
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:') }}
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v0.2.1-alpha
