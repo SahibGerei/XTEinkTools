@@ -3,6 +3,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as ort from 'onnxruntime-web/wasm';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { routePanelDetection } from '../src/lib/panel/router';
+import { imageDataToArgb } from '../src/lib/panel/utils';
 
 const FIXTURE_API_BASE =
   'https://api.github.com/repos/SahibGerei/XTEinkTools-test-data/contents/public/samples/';
@@ -147,6 +149,58 @@ function renderAudit(canvas: ReturnType<typeof createCanvas>, detections: Awaite
   return out;
 }
 
+
+function regionBubbleOverlap(rect: { left: number; top: number; right: number; bottom: number },
+  region: { left: number; top: number; right: number; bottom: number }) {
+  const width = Math.max(0, Math.min(rect.right, region.right) - Math.max(rect.left, region.left));
+  const height = Math.max(0, Math.min(rect.bottom, region.bottom) - Math.max(rect.top, region.top));
+  const area = Math.max(1, (rect.right - rect.left) * (rect.bottom - rect.top));
+  return (width * height) / area;
+}
+
+function renderPanelBubbleIntersections(
+  canvas: ReturnType<typeof createCanvas>,
+  regions: Array<{ left: number; top: number; right: number; bottom: number; polygon?: Array<{x:number;y:number}> }>,
+  detections: Awaited<ReturnType<typeof infer>>['detections']
+) {
+  const out = createCanvas(canvas.width, canvas.height);
+  const ctx = out.getContext('2d');
+  ctx.drawImage(canvas, 0, 0);
+  ctx.lineWidth = Math.max(2, Math.round(Math.min(canvas.width, canvas.height) / 650));
+  ctx.strokeStyle = '#d500f9';
+  for (const region of regions) {
+    ctx.beginPath();
+    if (region.polygon && region.polygon.length >= 3) {
+      region.polygon.forEach((point, index) => {
+        if (index === 0) ctx.moveTo(point.x, point.y);
+        else ctx.lineTo(point.x, point.y);
+      });
+      ctx.closePath();
+    } else {
+      ctx.rect(region.left, region.top, region.right - region.left, region.bottom - region.top);
+    }
+    ctx.stroke();
+  }
+
+  const candidates = detections.filter((d) => d.classId === 0).map((d) => {
+    const overlaps = regions.map((region, regionIndex) => ({
+      regionIndex,
+      bubbleAreaRatio: regionBubbleOverlap(d.rect, region),
+    })).filter((item) => item.bubbleAreaRatio >= 0.08);
+    return { ...d, overlappingRegions: overlaps, candidate: overlaps.length >= 2 };
+  });
+
+  for (const item of candidates) {
+    const { left, top, right, bottom } = item.rect;
+    ctx.strokeStyle = item.candidate ? '#ff1744' : '#00e676';
+    ctx.lineWidth = item.candidate
+      ? Math.max(3, Math.round(Math.min(canvas.width, canvas.height) / 420))
+      : Math.max(1, Math.round(Math.min(canvas.width, canvas.height) / 900));
+    ctx.strokeRect(left, top, right - left, bottom - top);
+  }
+  return { canvas: out, candidates };
+}
+
 describe('real-page ONNX bubble detector audit', () => {
   beforeAll(async () => {
     const model = await readFile(MODEL_PATH);
@@ -180,6 +234,36 @@ describe('real-page ONNX bubble detector audit', () => {
     test(`${name}: raw ONNX detections and visual overlay`, async () => {
       const canvas = await loadFixture(name);
       const result = await infer(canvas);
+      const rgba = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      const panelRoute = routePanelDetection(
+        canvas.width, canvas.height,
+        imageDataToArgb(rgba, canvas.width, canvas.height), true
+      );
+      const intersectionAudit = renderPanelBubbleIntersections(
+        canvas, panelRoute.regions, result.detections
+      );
+      const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      await writeFile(
+        join(OUTPUT_DIR, `${safeName}__panel-bubble-intersections.png`),
+        intersectionAudit.canvas.toBuffer('image/png')
+      );
+      await writeFile(
+        join(OUTPUT_DIR, `${safeName}__panel-bubble-intersections.json`),
+        JSON.stringify({
+          fixture: name,
+          width: canvas.width,
+          height: canvas.height,
+          pageType: panelRoute.pageType,
+          panelDetector: panelRoute.detector,
+          panels: panelRoute.regions,
+          bubbleCandidates: intersectionAudit.candidates,
+          note: 'BBox overlap with multiple panel bounding boxes is diagnostic only; irregular panel polygon clipping is not yet applied.'
+        }, null, 2)
+      );
+      console.log(
+        `[panel-bubble-intersections] ${name} | panels=${panelRoute.regions.length} | ` +
+        `bubbleCandidates=${intersectionAudit.candidates.filter((d) => d.candidate).length}`
+      );
       const counts = CLASS_NAMES.map((_, classId) =>
         result.detections.filter((d) => d.classId === classId).length
       );
