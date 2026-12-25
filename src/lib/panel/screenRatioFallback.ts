@@ -70,7 +70,9 @@ function findCorridorPath(
   pageHeight: number,
   target: number,
   previous: number,
-  next: number
+  next: number,
+  minimumSeparation = Math.floor(pageHeight * 0.10),
+  displacementWeight = 0.12
 ): BoundaryPath | null {
   const radius = Math.max(20, Math.floor(pageHeight * 0.22));
   const halfBand = Math.max(4, Math.min(10, Math.floor(pageHeight * 0.01)));
@@ -83,8 +85,8 @@ function findCorridorPath(
   if (!xValues.includes(pageWidth)) xValues.push(pageWidth);
   xValues.sort((a, b) => a - b);
 
-  const minPageY = Math.max(previous + Math.floor(pageHeight * 0.10), target - radius);
-  const maxPageY = Math.min(next - Math.floor(pageHeight * 0.10), target + radius);
+  const minPageY = Math.max(previous + minimumSeparation, target - radius);
+  const maxPageY = Math.min(next - minimumSeparation, target + radius);
   if (minPageY > maxPageY) return null;
 
   const minY = minPageY + VIRTUAL_MARGIN;
@@ -106,7 +108,7 @@ function findCorridorPath(
       const y = minY + yi;
       const local = sampleCost(image, x, y, halfBand);
       const displacement = Math.abs(y - (target + VIRTUAL_MARGIN)) / Math.max(1, radius);
-      const bias = displacement * 0.12;
+      const bias = displacement * displacementWeight;
 
       if (xi === 0) {
         row[yi] = local + bias;
@@ -179,7 +181,7 @@ function findCorridorPath(
       halfBand
     );
     if (texture + 0.025 < straightTexture) improvedColumns++;
-    pageScore += texture + displacement * 0.12;
+    pageScore += texture + displacement * displacementWeight;
   }
 
   return {
@@ -262,6 +264,42 @@ function interpolateY(path: Point[], x: number): number {
     }
   }
   return path[path.length - 1].y;
+}
+
+
+function hasConvergingPairEvidence(
+  upper: BoundaryPath,
+  lower: BoundaryPath,
+  pageWidth: number,
+  pageHeight: number,
+  image: { width: number; height: number; pixels: Uint8Array },
+  upperTarget: number,
+  lowerTarget: number
+): boolean {
+  const gapAt = (x: number) => interpolateY(lower.points, x) - interpolateY(upper.points, x);
+  const samples = Array.from({ length: 9 }, (_, i) => gapAt(pageWidth * i / 8));
+  if (samples.some((gap) => !Number.isFinite(gap) || gap < 2)) return false;
+
+  const edgeGapLimit = Math.max(12, Math.floor(pageHeight * 0.025));
+  const farGapMinimum = Math.max(48, Math.floor(pageHeight * 0.16));
+  const trendTolerance = Math.max(8, Math.floor(pageHeight * 0.02));
+  const leftConverges =
+    samples[0] <= edgeGapLimit &&
+    samples[8] - samples[0] >= farGapMinimum &&
+    samples.every((gap, i) => i === 0 || gap + trendTolerance >= samples[i - 1]);
+  const rightConverges =
+    samples[8] <= edgeGapLimit &&
+    samples[0] - samples[8] >= farGapMinimum &&
+    samples.every((gap, i) => i === 0 || gap <= samples[i - 1] + trendTolerance);
+  if (!leftConverges && !rightConverges) return false;
+
+  const upperStraight = horizontalCost(image, pageWidth, pageHeight, upperTarget);
+  const lowerStraight = horizontalCost(image, pageWidth, pageHeight, lowerTarget);
+  const hasPathEvidence = (path: BoundaryPath, straight: number) =>
+    path.maxDisplacement >= 16 &&
+    path.improvedFraction >= 0.12 &&
+    path.averageCost + 0.004 < straight;
+  return hasPathEvidence(upper, upperStraight) && hasPathEvidence(lower, lowerStraight);
 }
 
 function polygonBounds(points: Point[]): Pick<PanelRegion, 'left' | 'top' | 'right' | 'bottom'> {
@@ -363,6 +401,34 @@ export function screenRatioHorizontalFallback(
   }
 
   boundaries.push([{ x: 0, y: pageHeight }, { x: pageWidth, y: pageHeight }]);
+
+
+  // A pair of independently traced paths may form a genuine tapered panel.
+  // Search a second, relaxed candidate set, but accept it only when BOTH
+  // boundaries jointly prove a smooth, non-crossing convergence. The normal
+  // 10% spacing rule remains in force for every other boundary pair.
+  for (let i = 1; i < count - 1; i++) {
+    const upperTarget = Math.floor((pageHeight * i) / count);
+    const lowerTarget = Math.floor((pageHeight * (i + 1)) / count);
+    const upperPrevious = Math.floor((pageHeight * (i - 1)) / count);
+    const lowerNext = Math.floor((pageHeight * (i + 2)) / count);
+    const relaxedUpper = findCorridorPath(
+      image, pageWidth, pageHeight, upperTarget, upperPrevious, lowerTarget, 2, 0.035
+    );
+    const relaxedLower = findCorridorPath(
+      image, pageWidth, pageHeight, lowerTarget, upperTarget, lowerNext, 2, 0.035
+    );
+    if (
+      relaxedUpper &&
+      relaxedLower &&
+      hasConvergingPairEvidence(
+        relaxedUpper, relaxedLower, pageWidth, pageHeight, image, upperTarget, lowerTarget
+      )
+    ) {
+      boundaries[i] = relaxedUpper.points;
+      boundaries[i + 1] = relaxedLower.points;
+    }
+  }
 
   // Normalize paths to common x coordinates and prevent adjacent separators
   // from crossing. A narrow two-pixel neck is allowed, so triangular panels
