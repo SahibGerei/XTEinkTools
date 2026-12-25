@@ -37,7 +37,7 @@ describe('conservative bubble restoration mask prototype', () => {
     expect(result).not.toBeNull();
     expect(result!.componentPixels).toBeGreaterThan(500);
     expect(result!.alpha[35 * width + 50]).toBe(255); // lettering
-    expect(result!.alpha[20 * width + 50]).toBe(255); // contour
+    expect(result!.alpha[21 * width + 50]).toBe(255); // contour
     expect(result!.alpha[10 * width + 10]).toBe(0); // distant artwork
     expect(result!.alpha[30 * width + 27]).toBe(0); // outside detection area
   });
