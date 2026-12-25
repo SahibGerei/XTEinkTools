@@ -1,5 +1,6 @@
 name: Windows desktop app
-# Release commits publish the portable EXE to the shared v0.2.1-alpha release.
+# Experimental pushes run tests and audits only.
+# Build the portable EXE manually or automatically for an explicit release commit.
 
 on:
   push:
@@ -21,7 +22,7 @@ permissions:
   contents: write
 
 jobs:
-  package-windows:
+  test-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +65,18 @@ jobs:
           path: panel-isolation-debug/
           if-no-files-found: ignore
           retention-days: 14
+
+  package-windows:
+    needs: test-windows
+    if: ${{ success() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:'))) }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install
       - name: Build single-file portable EXE
         run: bun run desktop:dist
       - name: Verify portable EXE and bundled 7-Zip runtime
