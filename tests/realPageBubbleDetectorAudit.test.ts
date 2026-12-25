@@ -182,16 +182,23 @@ function applyProductionBubblePolicy(detections: Awaited<ReturnType<typeof infer
 
   const bubbles = kept.filter((d) => d.classId === 0 && d.score >= 0.35);
   const textBoxes = kept.filter((d) => d.classId === 1);
-  const assigned = new Set<typeof textBoxes[number]>();
-  const accepted = bubbles.filter((bubble) => {
-    const hasInnerText = textBoxes.some((text) => {
-      const area = Math.max(1, rectArea(text.rect));
-      const overlap = intersectionArea(text.rect, bubble.rect) / area;
-      if (overlap >= 0.30) assigned.add(text);
-      return overlap >= 0.30;
-    });
-    return hasInnerText || bubble.score >= 0.60;
-  });
+  const assigned = new Map<number, number>();
+  for (const text of textBoxes) {
+    const textArea = Math.max(1, rectArea(text.rect));
+    let bestIndex = -1;
+    let bestOverlap = 0;
+    for (let i = 0; i < bubbles.length; i++) {
+      const overlap = intersectionArea(text.rect, bubbles[i].rect) / textArea;
+      if (overlap >= 0.30 && overlap > bestOverlap) {
+        bestOverlap = overlap;
+        bestIndex = i;
+      }
+    }
+    if (bestIndex >= 0) assigned.set(bestIndex, (assigned.get(bestIndex) ?? 0) + 1);
+  }
+  const accepted = bubbles.filter((bubble, index) =>
+    (assigned.get(index) ?? 0) > 0 || bubble.score >= 0.60
+  );
   return { bubbles: accepted, innerText: textBoxes, freeText: kept.filter((d) => d.classId === 2 && d.score >= 0.50) };
 }
 
