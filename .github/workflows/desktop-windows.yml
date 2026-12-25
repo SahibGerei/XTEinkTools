@@ -61,6 +61,18 @@ jobs:
         run: bun run test:screen-ratio-fallback
       - name: Isolated virtual-frame C+ experiment tests
         run: bun run test:virtual-frame-c
+      - name: Real-page virtual-frame A/B/C comparison
+        env:
+          XTEINK_TEST_DATA_TOKEN: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
+        run: bun run test:virtual-frame-abc
+      - name: Upload virtual-frame A/B/C comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: virtual-frame-abc-audit
+          path: virtual-frame-abc-audit/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload panel isolation debug images
         if: always()
         uses: actions/upload-artifact@v4
