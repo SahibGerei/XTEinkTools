@@ -151,13 +151,20 @@ function findPeaks(
 
   peaks.sort((a, b) => b.votes - a.votes);
   const selected: Peak[] = [];
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const centerOffset = (item: Peak): number => {
+    const rad = (item.theta * Math.PI) / 180;
+    return item.rho - centerX * Math.cos(rad) - centerY * Math.sin(rad);
+  };
   for (const peak of peaks) {
     if (
-      selected.every(
-        (other) =>
-          angleDistance(other.theta, peak.theta) > 5 ||
-          Math.abs(other.rho - peak.rho) > Math.max(5, stride * 3)
-      )
+      selected.every((other) => {
+        if (angleDistance(other.theta, peak.theta) > 5) return true;
+        const a = centerOffset(other);
+        const b = centerOffset(peak);
+        return Math.min(Math.abs(a - b), Math.abs(a + b)) > Math.max(5, stride * 3);
+      })
     ) {
       selected.push(peak);
       if (selected.length >= 36) break;
@@ -225,7 +232,7 @@ function evaluatePeak(
   let chromaSum = 0;
   let contrastSamples = 0;
   const sampleStep = Math.max(6, stride * 3);
-  const offset = Math.max(3, stride * 2);
+  const offset = Math.max(5, stride * 3);
   for (let t = minT; t <= maxT; t += sampleStep) {
     const x = peak.rho * nx + t * tx;
     const y = peak.rho * ny + t * ty;
@@ -296,16 +303,22 @@ export function detectPanelBoundaryGeometry(
   for (const peak of peaks) {
     const candidate = evaluatePeak(peak, points, width, height, argb, stride, candidates.length);
     if (!candidate) continue;
-    const duplicate = candidates.some(
-      (other) =>
-        angleDistance(other.orientationDeg, candidate.orientationDeg) <= 4 &&
-        Math.abs(
-          (other.start.x + other.end.x) / 2 * Math.cos(((candidate.orientationDeg - 90) * Math.PI) / 180) +
-          (other.start.y + other.end.y) / 2 * Math.sin(((candidate.orientationDeg - 90) * Math.PI) / 180) -
-          (candidate.start.x * Math.cos(((candidate.orientationDeg - 90) * Math.PI) / 180) +
-            candidate.start.y * Math.sin(((candidate.orientationDeg - 90) * Math.PI) / 180))
-        ) <= 8
-    );
+    const duplicate = candidates.some((other) => {
+      if (angleDistance(other.orientationDeg, candidate.orientationDeg) > 4) return false;
+      const rad = ((candidate.orientationDeg - 90) * Math.PI) / 180;
+      const nx = Math.cos(rad);
+      const ny = Math.sin(rad);
+      const cx = width / 2;
+      const cy = height / 2;
+      const offset = (line: PanelBoundaryCandidate): number => {
+        const mx = (line.start.x + line.end.x) / 2;
+        const my = (line.start.y + line.end.y) / 2;
+        return (mx - cx) * nx + (my - cy) * ny;
+      };
+      const a = offset(other);
+      const b = offset(candidate);
+      return Math.min(Math.abs(a - b), Math.abs(a + b)) <= 8;
+    });
     if (!duplicate) candidates.push({ ...candidate, id: candidates.length });
   }
 
