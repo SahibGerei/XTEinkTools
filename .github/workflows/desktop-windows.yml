@@ -55,6 +55,8 @@ jobs:
           path: bubble-detector-audit/
           if-no-files-found: ignore
           retention-days: 14
+      - name: Conservative bubble restoration mask prototype tests
+        run: bun run test:bubble-restoration-mask
       - name: Screen-ratio fallback safe-gutter regressions
         run: bun run test:screen-ratio-fallback
       - name: Upload panel isolation debug images
