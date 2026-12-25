@@ -56,6 +56,27 @@ describe('conservative bubble restoration mask prototype', () => {
     ).toBeNull();
   });
 
+  test('fails closed when a narrow bright leak reaches the search-box edge', () => {
+    const width = 40;
+    const height = 40;
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) rgba.set([100, 100, 100, 255], i * 4);
+
+    // A plausible balloon interior connected to the ROI edge by a thin opening.
+    for (let y = 12; y <= 27; y++) {
+      for (let x = 12; x <= 27; x++) rgba.set([255, 255, 255, 255], (y * width + x) * 4);
+    }
+    for (let x = 27; x < 35; x++) rgba.set([255, 255, 255, 255], (20 * width + x) * 4);
+
+    expect(
+      buildConservativeBubbleMask(
+        rgba, width, height,
+        { left: 5, top: 5, right: 35, bottom: 35 },
+        { x: 20, y: 20 }
+      )
+    ).toBeNull();
+  });
+
   test('fails closed when the text seed is outside the detected balloon', () => {
     const { rgba, width, height } = makeFixture();
     expect(
