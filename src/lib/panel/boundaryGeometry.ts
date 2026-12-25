@@ -204,7 +204,7 @@ function evaluatePeak(
   const minLength = Math.max(80, Math.min(width, height) * 0.18);
   if (length < minLength) return null;
 
-  const binSize = Math.max(4, stride * 2);
+  const binSize = Math.max(8, stride * 4);
   const binCount = Math.max(1, Math.ceil(length / binSize));
   const occupied = new Uint8Array(binCount);
   for (const t of projections) {
