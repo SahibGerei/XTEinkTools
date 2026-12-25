@@ -1,6 +1,6 @@
 name: Windows desktop app
 # Experimental pushes run tests and audits only.
-# Build the portable EXE manually or automatically for an explicit release commit.
+# Build the portable EXE manually by selecting build_portable, or for an explicit release commit.
 
 on:
   push:
@@ -17,6 +17,12 @@ on:
       - "index.html"
       - ".github/workflows/desktop-windows.yml"
   workflow_dispatch:
+    inputs:
+      build_portable:
+        description: "Build and upload the portable Windows EXE"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -84,7 +90,7 @@ jobs:
 
   package-windows:
     needs: test-windows
-    if: ${{ success() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:'))) }}
+    if: ${{ success() && ((github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:'))) }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -118,9 +124,9 @@ jobs:
           name: xteink-tools-windows-portable
           path: release/XteinkTools-*-x64.exe
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 14
       - name: Publish Windows portable EXE to GitHub Release
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
+        if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:') }}
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v0.2.1-alpha
