@@ -14,7 +14,7 @@ function grayAt(data: Uint8ClampedArray, w: number, x: number, y: number): numbe
 }
 function clamp(v: number, lo: number, hi: number): number { return Math.max(lo, Math.min(hi, v)); }
 
-// Find local bright corridors with darker content on at least one side.
+// Find local dark corridors with lighter content on at least one side.
 // This is evidence extraction only: it does not declare panels or crop geometry.
 function horizontalEvidence(data: Uint8ClampedArray, w: number, h: number): Segment[] {
   const raw: { y: number; x: number; score: number }[] = [];
@@ -22,17 +22,17 @@ function horizontalEvidence(data: Uint8ClampedArray, w: number, h: number): Segm
     for (let x = 5; x < w - 5; x += 3) {
       let bright = 0, total = 0, aboveDark = 0, belowDark = 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) {
-        if (grayAt(data, w, x + dx, y + dy) >= 224) bright++;
+        if (grayAt(data, w, x + dx, y + dy) <= 55) bright++;
         total++;
       }
       for (let dy = 5; dy <= 7; dy++) for (let dx = -2; dx <= 2; dx++) {
-        if (grayAt(data, w, x + dx, y - dy) <= 105) aboveDark++;
-        if (grayAt(data, w, x + dx, y + dy) <= 105) belowDark++;
+        if (grayAt(data, w, x + dx, y - dy) >= 125) aboveDark++;
+        if (grayAt(data, w, x + dx, y + dy) >= 125) belowDark++;
       }
-      const whiteRatio = bright / total;
+      const darkRatio = bright / total;
       const flank = Math.max(aboveDark, belowDark) / 15;
-      const score = whiteRatio * Math.min(1, flank / 0.35);
-      if (whiteRatio >= 0.78 && flank >= 0.18) raw.push({ y, x, score });
+      const score = darkRatio * Math.min(1, flank / 0.35);
+      if (darkRatio >= 0.68 && flank >= 0.18) raw.push({ y, x, score });
     }
   }
   return groupEvidence(raw, 'horizontal', w, h);
@@ -43,17 +43,17 @@ function verticalEvidence(data: Uint8ClampedArray, w: number, h: number): Segmen
     for (let y = 5; y < h - 5; y += 3) {
       let bright = 0, total = 0, leftDark = 0, rightDark = 0;
       for (let dx = -1; dx <= 1; dx++) for (let dy = -2; dy <= 2; dy++) {
-        if (grayAt(data, w, x + dx, y + dy) >= 224) bright++;
+        if (grayAt(data, w, x + dx, y + dy) <= 55) bright++;
         total++;
       }
       for (let dx = 5; dx <= 7; dx++) for (let dy = -2; dy <= 2; dy++) {
-        if (grayAt(data, w, x - dx, y + dy) <= 105) leftDark++;
-        if (grayAt(data, w, x + dx, y + dy) <= 105) rightDark++;
+        if (grayAt(data, w, x - dx, y + dy) >= 125) leftDark++;
+        if (grayAt(data, w, x + dx, y + dy) >= 125) rightDark++;
       }
-      const whiteRatio = bright / total;
+      const darkRatio = bright / total;
       const flank = Math.max(leftDark, rightDark) / 15;
-      const score = whiteRatio * Math.min(1, flank / 0.35);
-      if (whiteRatio >= 0.78 && flank >= 0.18) raw.push({ y, x, score });
+      const score = darkRatio * Math.min(1, flank / 0.35);
+      if (darkRatio >= 0.68 && flank >= 0.18) raw.push({ y, x, score });
     }
   }
   return groupEvidence(raw, 'vertical', w, h);
@@ -113,7 +113,7 @@ async function main() {
   const out='panel-detector-ab-diagnostics/boundary-evidence';
   await mkdir(out,{recursive:true});
   await writeFile(join(out,'boundary-evidence-overlay.png'),overlay.toBuffer('image/png'));
-  await writeFile(join(out,'boundary-evidence.json'),JSON.stringify({fixture:NAME,width:w,height:h,method:'local bright corridor + dark flank evidence; diagnostic only; no panel inference',thresholds:{centerGray:224,flankGray:105,whiteRatio:.78,minFlankRatio:.18,minRunRatio:.09},horizontal:hs,vertical:vs},null,2));
+  await writeFile(join(out,'boundary-evidence.json'),JSON.stringify({fixture:NAME,width:w,height:h,method:'local dark corridor + light flank evidence; diagnostic only; no panel inference',thresholds:{centerGray:55,flankGray:125,darkRatio:.68,minFlankRatio:.18,minRunRatio:.09},horizontal:hs,vertical:vs},null,2));
   console.log('[boundary-evidence] '+JSON.stringify({width:w,height:h,horizontal:hs.length,vertical:vs.length,horizontalTop:hs.slice(0,20),verticalTop:vs.slice(0,20)}));
 }
 await main();
