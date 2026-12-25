@@ -77,6 +77,37 @@ describe('conservative bubble restoration mask prototype', () => {
     ).toBeNull();
   });
 
+  test('accepts a balloon clipped by the detector box when the expanded ROI contains it', () => {
+    const width = 60;
+    const height = 60;
+    const rgba = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) rgba.set([150, 150, 150, 255], i * 4);
+
+    // Closed balloon extends below the detector's tight box.
+    for (let y = 15; y <= 45; y++) {
+      for (let x = 20; x <= 40; x++) {
+        const border = x === 20 || x === 40 || y === 15 || y === 45;
+        rgba.set(border ? [20, 20, 20, 255] : [255, 255, 255, 255], (y * width + x) * 4);
+      }
+    }
+    const seed = { x: 30, y: 25 };
+    expect(
+      buildConservativeBubbleMask(
+        rgba, width, height,
+        { left: 15, top: 10, right: 45, bottom: 34 },
+        seed
+      )
+    ).toBeNull();
+
+    const expanded = buildConservativeBubbleMask(
+      rgba, width, height,
+      { left: 5, top: 5, right: 55, bottom: 55 },
+      seed
+    );
+    expect(expanded).not.toBeNull();
+    expect(expanded!.componentPixels).toBeGreaterThan(300);
+  });
+
   test('fails closed when the text seed is outside the detected balloon', () => {
     const { rgba, width, height } = makeFixture();
     expect(
