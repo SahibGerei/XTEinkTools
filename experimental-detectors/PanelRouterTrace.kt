@@ -2,6 +2,7 @@ package com.xteink.tools
 
 /** Optional write-only diagnostics. The router never reads trace state. */
 internal interface PanelRouterTraceSink {
+    fun classification(type: String)
     fun engineInvoked(name: String)
     fun candidate(sourceEngine: String, parentCandidateIds: List<String>, regions: List<PanelPageTypeRouter.Region>): String
     fun merge(stage: String, parentCandidateId: String, outputCandidateId: String,
