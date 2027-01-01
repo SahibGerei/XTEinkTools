@@ -29,7 +29,7 @@ export function AppSettingsView({
     ...DEVICE_PROFILE_GROUPS.flatMap((group) =>
       group.profiles.map((item) => ({ value: item.id, label: `${group.label} — ${item.label}` }))
     ),
-    { value: CUSTOM_DEVICE_ID, label: tr('Custom resolution', language) },
+    { value: CUSTOM_DEVICE_ID, label: tr('Пользовательское разрешение', language) },
   ];
 
   return (
