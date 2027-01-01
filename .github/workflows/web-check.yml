@@ -3,15 +3,32 @@ name: Web app checks
 on:
   pull_request:
     branches: [ai-studio-import, web/pages]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "tests/**"
+      - "package.json"
+      - "bun.lock"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "index.html"
   push:
     branches: [fix/bubble-reading-order]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "tests/**"
+      - "package.json"
+      - "bun.lock"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "index.html"
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    if: ${{ github.head_ref != '${branch}' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
