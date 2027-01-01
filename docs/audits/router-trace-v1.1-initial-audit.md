@@ -26,12 +26,27 @@ The alternative topology_contact candidate has three full-width horizontal bands
 Quality/rescue trace:
 - final two-region router candidate: score 0.760628, rejected because boundary_continuity = 0.0 is below 0.12;
 - three-region topology-contact candidate: score 0.8183589, passes all hard gates;
+- RowLocal's unmerged five-region candidate: score 0.7943115, also passes all hard gates;
 - selector policy requires a rejected router's challenger to reach minimumQualityForRescue = 0.90;
 - because 0.8183589 < 0.90, shouldKeepRouter retains the already-rejected two-region router.
 
-This is a confirmed selector dead zone on this fixture: a rejected router result is retained despite an accepted alternative, because the rescue floor is higher than that alternative's score. It does not prove that the three-region alternative is correct; visual ground truth is five panels.
+This is a confirmed selector dead zone on this fixture: a rejected router result is retained despite accepted alternatives, because the rescue floor is higher than those alternatives' scores. It does not prove that either alternative is correct; visual ground truth is five panels.
 
-### 2. 1684348802_0.85221900.webp — accepted but incomplete topology
+### 2. Selector policy: what is and is not established
+
+The current shouldKeepRouter checks the 0.90 rescue quality floor before the remaining stability guards. For the best accepted challenger (topology_contact, 0.8183589), this first check returns true immediately, so the later guards are not reached in the current run.
+
+An offline geometry calculation from the recorded bboxes gives:
+- region-count delta: |3 - 2| = 1, within the configured maximum of 2;
+- symmetric mean-best-IoU: approximately 0.7083, above the configured minimum of 0.30;
+- quality floor: fails, because 0.8183589 < 0.90;
+- utility-gain guard: cannot be reconstructed from v1.1 traces because ambiguity and utility values were not recorded.
+
+Therefore the evidence isolates the 0.90 floor as the first and decisive blocker in this run. It does not prove that simply lowering the floor would cause a switch: after that check, utility gain is still unverified. A diagnostic replay should report the counterfactual outcome of each guard separately, not modify the policy.
+
+The source also confirms that the selector's ranking prefers accepted candidates before comparing utility. The trace records quality scores and final selection, but not the complete per-candidate ambiguity/utility tuple. No new build is justified merely to recompute values that are absent from this artifact; add those fields only if a later planned trace run is already needed for another reason.
+
+### 3. 1684348802_0.85221900.webp — accepted but incomplete topology
 
 The original page's expected reading sequence is four panels:
 1. large right panel;
@@ -45,9 +60,9 @@ The final router returns only two full-width horizontal regions:
 
 Final source is topology_contact. The candidate passes every current hard quality gate with score 0.7998805, so the post-route rescue path is not activated.
 
-This is not a HorizontalBandMerge-caused count reduction: the recorded finalization merge is a no-op (2→2, no merged groups). The trace classifies this page as REGULAR_GRID. In that branch, only full_width_bands, topology_contact, and row_local are invoked; hybrid_topology, three_band, and local_zone remain lazy and are skipped. RowLocal returns no regions, while topology_contact returns the two full-width bands. The failure is therefore consistent with a classification/route-selection blind spot: the branch never explores the other candidate families that might expose the asymmetric internal divisions. The current score then accepts the incomplete topology (coverage 1.0, boundary continuity 0.1975) because it does not establish that all logical panel divisions were found.
+This is not a HorizontalBandMerge-caused count reduction: the recorded finalization merge is a no-op (2→2, no merged groups). The trace classifies this page as REGULAR_GRID. In that branch, only full_width_bands, topology_contact, and row_local are invoked; hybrid_topology, three_band, and local_zone remain lazy and are skipped. RowLocal returns no regions, while topology_contact returns the two full-width bands. The failure is consistent with a classification/route-selection blind spot: the branch never explores the other candidate families that might expose the asymmetric internal divisions. The current score then accepts the incomplete topology (coverage 1.0, boundary continuity 0.1975) because it does not establish that all logical panel divisions were found.
 
-### 3. M7_Bleach_Ch278_17 — useful counterexample
+### 4. M7_Bleach_Ch278_17 — useful counterexample
 
 RowLocal proposes three regions and HorizontalBandMerge reduces them to two. However, the final selected result comes from topology_contact and contains five regions.
 
@@ -71,9 +86,12 @@ The evidence points to interacting responsibilities, not simply “too many dete
 
 ## Next controlled experiments (not implemented)
 
-1. Merge ablation only: on the exact bubble-control fixture, compare current output against the same candidate before HorizontalBandMerge. Do not change any other policy.
-2. Rescue-floor ablation only: compare current 0.90 floor against a diagnostic-only ranking that records which accepted candidate would win without the floor. Do not change production selection.
-3. Boundary completeness diagnostic: report internal high-support separators that fall inside a returned full-width region, without using them to alter the result.
-4. Custom-order page: audit why the classifier chooses REGULAR_GRID and why that route skips hybrid_topology, three_band, and local_zone. Do not force lazy engines from inside the normal trace path; if comparison is needed, use a separate explicitly diagnostic harness.
+1. Rescue-policy counterfactual: use the already-recorded trace to identify the first blocking guard and calculate every later guard where the trace contains sufficient data. Do not change production selection. The v1.1 artifact already establishes the 0.90 floor as the first blocker on the bubble-control fixture; utility remains unmeasured.
+2. Boundary completeness diagnostic: report internal high-support separators that fall inside a returned full-width region, without using them to alter the result.
+3. Custom-order page: audit why the classifier chooses REGULAR_GRID and why that route skips hybrid_topology, three_band, and local_zone. Do not force lazy engines from inside the normal trace path; if comparison is needed, use a separate explicitly diagnostic harness.
 
 All experiments must remain diagnostic and fixture-scoped until visual overlays and control-page outcomes are reviewed. Bubble detection/cut rate is not evaluated by this panel-only harness.
+
+## Build and artifact budget
+
+This follow-up used only the existing source and the already-created v1.1 trace artifact. No workflow was rerun, no APK or test build was created, no new artifact was uploaded, and no existing artifact was deleted. Continue with offline analysis of existing JSON and source first. A new build is justified only when a specific missing observation cannot be obtained otherwise and its expected value is clear.
