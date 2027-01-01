@@ -30,7 +30,7 @@ Some conversion options depend on the source page layout and the selected reader
 
 ## Other platforms
 
-- **Web version:** [Open XTEink Tools in your browser](https://sahibgerei.github.io/XTEINKTools/). No installation required.
+- **Web version:** [Open XTEink Tools in your browser](https://sahibgerei.github.io/XTEinkTools/). No installation required.
 - **Windows desktop:** download the portable EXE from the [latest release](https://github.com/SahibGerei/XTEinkTools/releases/latest).
 
 ## Download and installation
