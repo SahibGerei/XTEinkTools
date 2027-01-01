@@ -4,8 +4,7 @@ source = Path("app/src/main/java/com/xteink/tools/MainActivity.kt").read_text(en
 
 expected_options = [
     "Xteink X3 · 528 × 792",
-    "Xteink X4 · 480 × 800",
-    "Xteink X4 Pro · 480 × 800",
+    "Xteink X4 / X4 Pro · 480 × 800",
     "Xteink X4 Ultra · 688 × 1144",
     "Boox Picco · 480 × 800",
     "Metalio E Ink 4 · 480 × 800",
@@ -15,8 +14,8 @@ expected_options = [
 for option in expected_options:
     assert source.count(option) >= 1, f"Missing Android device option: {option}"
 
-assert '"x4" -> "Xteink X4 · 480 × 800"' in source
-assert '"x4pro" -> "Xteink X4 Pro · 480 × 800"' in source
+assert '"x4pro", "x4" -> "Xteink X4 / X4 Pro · 480 × 800"' in source
+assert '"Xteink X4 Pro · 480 × 800"' not in source
 assert '"x4-ultra" -> 688 to 1144' in source
 assert '"metalio-eink-4-plus" -> 684 to 1216' in source
 assert '"eegoread-a4" -> 552 to 768' in source
