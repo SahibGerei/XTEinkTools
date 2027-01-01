@@ -44,8 +44,6 @@ jobs:
         run: bun run test:reading-order
       - name: Device catalogue regression tests
         run: bun run test:device-catalog
-      - name: Run device catalogue regression tests
-        run: bun run test:device-catalog
       - name: Build single-file portable EXE
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')) }}
         run: bun run desktop:dist
