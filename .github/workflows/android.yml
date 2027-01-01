@@ -126,8 +126,59 @@ jobs:
       - name: Install experimental page-type router
         run: python3 scripts/apply-experimental-panel-router.py
 
+      - name: Checkout private panel regression fixtures
+        uses: actions/checkout@v5
+        with:
+          repository: SahibGerei/XTEinkTools-test-data
+          ref: main
+          token: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
+          path: test-data
+
+      - name: Prepare real router regression fixtures
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fixture-tools"
+          "$RUNNER_TEMP/fixture-tools/bin/pip" install pillow
+          mkdir -p "$RUNNER_TEMP/router-fixtures"
+          "$RUNNER_TEMP/fixture-tools/bin/python" - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          source = Path("test-data/public/samples")
+          target = Path("$RUNNER_TEMP/router-fixtures")
+          fixtures = {
+              "bleach_278_05": "M7_Bleach_Ch278_05.png",
+              "bleach_278_08": "M7_Bleach_Ch278_08.png",
+              "page_20": "M7_Bleach_Ch278_20.png",
+              "M7_Bleach_Ch278_06": "M7_Bleach_Ch278_06.png",
+              "M7_Bleach_Ch278_12": "12.png",
+              "complex-1493356440": "1493356440_0.27364200.webp",
+              "custom-order-1684348802": "1684348802_0.85221900.webp",
+              "bubble-control-1684348777": "1684348777_0.99696600.webp",
+              "bleach-278-01": "M7_Bleach_Ch278_01.jpg",
+              "bleach-278-17": "M7_Bleach_Ch278_17.png",
+          }
+          for fixture_id, filename in fixtures.items():
+              path = source / filename
+              if not path.is_file():
+                  raise SystemExit(f"Missing regression fixture: {path}")
+              with Image.open(path) as image:
+                  image.convert("RGBA").save(target / f"{fixture_id}.png")
+          print(f"Prepared {len(fixtures)} router fixtures.")
+          PY
+
       - name: Test experimental page-type router
+        env:
+          XTEINK_ROUTER_FIXTURE_DIR: ${{ runner.temp }}/router-fixtures
+          XTEINK_ROUTER_TRACE_OUTPUT_DIR: ${{ github.workspace }}/router-traces
         run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Upload Android router trace dumps
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-router-trace-v1.1
+          path: router-traces/*.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Download offline ONNX bubble detector model
         run: |
