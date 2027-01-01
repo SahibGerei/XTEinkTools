@@ -10,7 +10,7 @@ Notable changes are listed here. Versions before the first public release are de
 - Add a Custom resolution profile with persisted width and height values (200–5000 px); use the selected dimensions for preview, page sizing and export.
 - Clarify that non-Xteink profiles define output dimensions only and do not imply XTC/XTCH compatibility with those devices.
 - Include device-catalogue regression checks and preserve the upstream MIT attribution.
-- Publish the browser version at [sahibgerei.github.io/XTEINKTools](https://sahibgerei.github.io/XTEINKTools/).
+- Publish the browser version at [sahibgerei.github.io/XTEINKTools](https://sahibgerei.github.io/XTEinkTools/).
 
 ## 0.2.1-alpha (2026-12-22)
 
