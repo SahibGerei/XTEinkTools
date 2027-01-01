@@ -31,6 +31,12 @@ The Electron application uses native archive extraction for CBZ/ZIP and CBR/RAR 
 
 The browser application supports CBZ/ZIP and CBR/RAR archives using local WebAssembly extraction. Files remain in the browser. Multi-volume and password-protected RAR archives are not supported. Direct capture of arbitrary external HTTPS pages remains subject to browser CORS restrictions.
 
+## Downloads
+
+- **Android:** [Download the signed v0.2.2-alpha APK](https://github.com/SahibGerei/XTEinkTools/releases/download/v0.2.2-alpha/Xteink-CBZ-CBR-converter-0.2.2-alpha.apk).
+- **Windows:** [Download the v0.2.2-alpha portable EXE](https://github.com/SahibGerei/XTEinkTools/releases/download/v0.2.2-alpha/XteinkTools-0.2.2-alpha-x64.exe).
+- **Web:** [Open XTEink Tools in your browser](https://sahibgerei.github.io/XTEinkTools/).
+
 ## Device compatibility
 
 The application targets Xteink readers. Always check the preview and verify generated files on the exact reader model and firmware before converting a large collection. Complex, borderless, overlapping or skewed panel layouts may require review; panel detection is image-based and cannot guarantee perfect segmentation on every page.
