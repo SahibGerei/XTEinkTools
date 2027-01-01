@@ -112,22 +112,27 @@ class PanelRouterTraceFixtureTest {
                 val c01 = source[y1 * sourceWidth + x0]
                 val c11 = source[y1 * sourceWidth + x1]
 
-                fun channel(shift: Int): Int {
-                    val a = ((c00 ushr shift) and 0xff).toDouble()
-                    val b = ((c10 ushr shift) and 0xff).toDouble()
-                    val c = ((c01 ushr shift) and 0xff).toDouble()
-                    val d = ((c11 ushr shift) and 0xff).toDouble()
-                    val top = a * (1.0 - fx) + b * fx
-                    val bottom = c * (1.0 - fx) + d * fx
-                    return (top * (1.0 - fy) + bottom * fy).roundToInt().coerceIn(0, 255)
-                }
-
                 output[y * targetWidth + x] =
-                    (channel(24) shl 24) or (channel(16) shl 16) or
-                    (channel(8) shl 8) or channel(0)
+                    (blendChannel(c00, c10, c01, c11, 24, fx, fy) shl 24) or
+                    (blendChannel(c00, c10, c01, c11, 16, fx, fy) shl 16) or
+                    (blendChannel(c00, c10, c01, c11, 8, fx, fy) shl 8) or
+                    blendChannel(c00, c10, c01, c11, 0, fx, fy)
             }
         }
         return output
+    }
+
+    private fun blendChannel(
+        c00: Int, c10: Int, c01: Int, c11: Int,
+        shift: Int, fx: Double, fy: Double
+    ): Int {
+        val a = ((c00 ushr shift) and 0xff).toDouble()
+        val b = ((c10 ushr shift) and 0xff).toDouble()
+        val c = ((c01 ushr shift) and 0xff).toDouble()
+        val d = ((c11 ushr shift) and 0xff).toDouble()
+        val top = a * (1.0 - fx) + b * fx
+        val bottom = c * (1.0 - fx) + d * fx
+        return (top * (1.0 - fy) + bottom * fy).roundToInt().coerceIn(0, 255)
     }
 
 }
