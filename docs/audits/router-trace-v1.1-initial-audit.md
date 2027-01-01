@@ -97,6 +97,37 @@ This makes the classifier a plausible routing blind spot: the presence of one lo
 
 Do not change the thresholds or force additional engines in production. The next low-cost diagnostic should expose the classifier feature tuple for the existing fixtures and compare it with the known visual topology. This is a trace/test-only observation; it does not require changing detector selection. If obtaining those feature values requires another CI run, defer it until the source-only review and existing fixture evidence are exhausted.
 
+## Existing-fixture classifier and route matrix (no new run)
+
+The 20 existing v1.1 traces were grouped by fixture. LTR and RTL report the same page type, invoked-engine set, skipped-engine set, final count, and final source for each fixture; only reading order differs where applicable.
+
+| Fixture | Page type | Final logical regions | Final source | Diagnostic interpretation |
+|---|---|---:|---|---|
+| bleach_278_05 | REGULAR_GRID | 3 | row_local_full_width_reading_bands | Known-good three-strip result |
+| bleach_278_08 | ASYMMETRIC | 3 | three_full_width_reading_bands | Known-good three-strip result |
+| page_20 | REGULAR_GRID | 3 | three_full_width_reading_bands | Known-good three-strip result |
+| M7_Bleach_Ch278_06 | REGULAR_GRID | 5 | high_quality_rescue_hybrid_topology | Known-good multi-panel result |
+| M7_Bleach_Ch278_12 | MIXED | 2 | row_local_full_width_reading_bands | Known visual-review target; not cleared by this audit |
+| bleach-278-01 | ASYMMETRIC | 2 | topology_contact | No new ground-truth claim |
+| bleach-278-17 | ASYMMETRIC | 5 | topology_contact | Manually reviewed five-panel baseline |
+| bubble-control-1684348777 | ASYMMETRIC | 2 | row_local_topology_refinement_horizontal_band_merge | Known mismatch: expected five logical panels |
+| custom-order-1684348802 | REGULAR_GRID | 2 | topology_contact | Known mismatch: expected four logical panels |
+| complex-1493356440 | OPEN | 3 | screen_ratio_horizontal_fallback_3 | Relaxed three-strip criterion met, but not geometry-confirmed |
+
+This matrix changes the diagnosis in an important way:
+- `REGULAR_GRID` is not intrinsically a bad classification: it appears on several successful controls (05, 20, and 06) as well as the known custom-order mismatch.
+- `ASYMMETRIC` is also not intrinsically bad: it appears on successful 08 and 17, and on the bubble-control mismatch.
+- Therefore, changing the classifier's page-type thresholds globally is not supported by this corpus. The same class routes both good and bad topologies.
+- The actionable distinction is the branch's *candidate evidence and short-circuit behavior*: some pages nominate/accept broad full-width bands early, while others fall through to topology_contact and may be accepted before other candidate families are explored.
+
+The traces also show that engine invocation is not determined by page type alone. For example, REGULAR_GRID fixtures 05/20 short-circuit on broad reading bands, 06 continues through the candidate families and rescue, while custom-order 1684348802 falls through to topology_contact/row_local but skips hybrid_topology, three_band, and local_zone. ASYMMETRIC fixtures likewise split between early band selection (08), topology_contact (01/17), and a wider candidate comparison (bubble-control).
+
+### Revised working hypothesis
+
+Do not start by retuning Hough/classifier thresholds. The current evidence better supports a route-level completeness gap: a candidate can pass the current quality gates, or an early full-width-band shortcut can be accepted, without demonstrating that internal logical panel boundaries have been exhaustively considered.
+
+A useful next offline-only analysis is to compare each final candidate against the *other candidates already present in the trace* using geometry-aware boundary coverage: which candidate contains plausible internal separators absent from the final result, and whether those separators are consistent with the visual ground truth. This requires no CI, APK, new artifact, or production change.
+
 ## What this says about complexity
 
 The evidence points to interacting responsibilities, not simply “too many detectors”:
