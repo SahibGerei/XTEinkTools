@@ -22,7 +22,7 @@ import {
 } from './lib/fileSave';
 import type { DirectoryHandleLike } from './lib/fileSave';
 import { detectInitialLanguage, tr } from './lib/i18n';
-import { DEVICE_PROFILES, TOOLS } from './lib/types';
+import { CUSTOM_DEVICE_ID, DEVICE_PROFILES, TOOLS } from './lib/types';
 import type {
   AppLanguage,
   BatchLogEntry,
@@ -124,6 +124,8 @@ function mapConversionError(err: unknown, language: AppLanguage): string {
 
 export function App() {
   const [device, setDevice] = useState<DeviceId>(() => readPref<DeviceId>('xteink_device', 'x4'));
+  const [customWidth, setCustomWidth] = useState<number>(() => Number(readPref('xteink_custom_width', '480')) || 480);
+  const [customHeight, setCustomHeight] = useState<number>(() => Number(readPref('xteink_custom_height', '800')) || 800);
   const [language, setLanguage] = useState<AppLanguage>(() =>
     readPref<AppLanguage>('xteink_language', detectInitialLanguage())
   );
@@ -202,7 +204,9 @@ export function App() {
   const batchFilesInputRef = useRef<HTMLInputElement>(null);
   const batchFolderInputRef = useRef<HTMLInputElement>(null);
 
-  const profile = DEVICE_PROFILES[device];
+  const profile = device === CUSTOM_DEVICE_ID
+    ? { id: CUSTOM_DEVICE_ID, label: 'Custom', width: customWidth, height: customHeight }
+    : DEVICE_PROFILES[device] ?? DEVICE_PROFILES.x4;
   const outW = profile.width;
   const outH = profile.height;
 
@@ -210,6 +214,8 @@ export function App() {
   useEffect(() => {
     writePref('xteink_device', device);
   }, [device]);
+  useEffect(() => { writePref('xteink_custom_width', String(customWidth)); }, [customWidth]);
+  useEffect(() => { writePref('xteink_custom_height', String(customHeight)); }, [customHeight]);
   useEffect(() => {
     writePref('xteink_language', language);
   }, [language]);
@@ -864,6 +870,10 @@ export function App() {
           <AppSettingsView
             device={device}
             onDeviceChange={setDevice}
+            customWidth={customWidth}
+            customHeight={customHeight}
+            onCustomWidthChange={setCustomWidth}
+            onCustomHeightChange={setCustomHeight}
             language={language}
             onLanguageChange={setLanguage}
             themeMode={themeMode}
