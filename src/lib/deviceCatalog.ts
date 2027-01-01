@@ -1,6 +1,6 @@
 // Micro eReader profiles adapted from Banana Comic Converter.
 // Upstream: https://github.com/seethroughme/Banana-Comic-Converter
-// Licence: MIT. Preserve this attribution when updating the catalogue.
+// MIT attribution: Copyright (c) 2026 seethroughme. See upstream LICENSE; retain this notice.
 import type { DeviceProfile } from './types';
 
 export interface DeviceProfileGroup { id: string; label: string; profiles: DeviceProfile[] }
