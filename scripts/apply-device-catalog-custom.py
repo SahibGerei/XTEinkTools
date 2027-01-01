@@ -100,15 +100,13 @@ replace_once(old_dropdown, new_dropdown, "device selector and custom inputs")
 replace_once(
     '        "Настройки приложения" to "App settings", "Устройство" to "Device", "Язык" to "Language", "Тема" to "Theme",',
     '        "Настройки приложения" to "App settings", "Устройство" to "Device", "Язык" to "Language", "Тема" to "Theme",\n'
-    '        "Ширина (px)" to "Width (px)", "Высота (px)" to "Height (px)", "Допустимый диапазон: 200–5000 px." to "Allowed range: 200–5000 px.",
-    "Профили других производителей задают только разрешение и не гарантируют совместимость формата XTC/XTCH." to "Profiles from other manufacturers set output dimensions only and do not guarantee XTC/XTCH compatibility.",',
+    '        "Пользовательское разрешение" to "Custom resolution", "Ширина (px)" to "Width (px)", "Высота (px)" to "Height (px)", "Допустимый диапазон: 200–5000 px." to "Allowed range: 200–5000 px.",',
     "English custom labels",
 )
 replace_once(
     '        "Настройки приложения" to "应用设置", "Устройство" to "设备", "Язык" to "语言", "Тема" to "主题",',
     '        "Настройки приложения" to "应用设置", "Устройство" to "设备", "Язык" to "语言", "Тема" to "主题",\n'
-    '        "Ширина (px)" to "宽度 (px)", "Высота (px)" to "高度 (px)", "Допустимый диапазон: 200–5000 px。" to "允许范围：200–5000 px。",
-    "Профили других производителей задают только разрешение и не гарантируют совместимость формата XTC/XTCH." to "其他厂商的设备配置仅设置输出分辨率，并不保证与 XTC/XTCH 格式兼容。",',
+    '        "Пользовательское разрешение" to "自定义分辨率", "Ширина (px)" to "宽度 (px)", "Высота (px)" to "高度 (px)", "Допустимый диапазон: 200–5000 px." to "允许范围：200–5000 px。",',
     "Chinese custom labels",
 )
 anchor = '@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nprivate fun XteinkApp('
