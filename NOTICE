@@ -29,3 +29,14 @@ The UnRAR source code may be used in software to handle RAR archives free of cha
 "UnRAR source code may be used in any software to handle RAR archives without limitations free of charge, but cannot be used to develop RAR (WinRAR) compatible archiver and to re-create RAR compression algorithm, which is proprietary. Distribution of modified UnRAR source code in separate form or as a part of other software is permitted, provided that full text of this paragraph, starting from \"UnRAR source code\" words, is included in license, or in documentation if license is not available, and in source code comments of resulting package."
 
 UnRAR is distributed "AS IS", without warranty. Copyright to RAR and UnRAR is exclusively owned by Alexander Roshal. Full license: https://github.com/greggman/unrarit/blob/main/cpp/unrar/license.txt
+
+## Banana Comic Converter — Micro eReader profile data
+
+The Micro eReader device profile catalogue is adapted from **Banana Comic Converter**:
+
+- Repository: https://github.com/seethroughme/Banana-Comic-Converter
+- Copyright: Copyright (c) 2026 seethroughme
+- License: MIT
+- The complete upstream MIT notice is reproduced in [licenses/Banana-Comic-Converter-MIT.txt](licenses/Banana-Comic-Converter-MIT.txt).
+
+Only the device names and screen-profile metadata are reused; the catalogue does not imply XTC/XTCH compatibility with non-Xteink devices.
