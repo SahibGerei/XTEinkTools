@@ -28,6 +28,11 @@ An Android app for preparing comic archives and images for **Xteink e-readers**.
 
 Some conversion options depend on the source page layout and the selected reader profile. Always review the preview before converting a large collection.
 
+## Other platforms
+
+- **Web version:** [Open XTEink Tools in your browser](https://sahibgerei.github.io/XTEINKTools/). No installation required.
+- **Windows desktop:** download the portable EXE from the [latest release](https://github.com/SahibGerei/XTEinkTools/releases/latest).
+
 ## Download and installation
 
 1. Open the [Releases](https://github.com/SahibGerei/XTEinkTools/releases) page.
