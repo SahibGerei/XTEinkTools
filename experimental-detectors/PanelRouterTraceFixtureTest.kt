@@ -221,15 +221,15 @@ class PanelRouterTraceFixtureTest {
                 assertTrue("mask output directory must be creatable", maskDir.mkdirs() || maskDir.isDirectory)
                 val traceSink = object : PanelDetectionTopologyContactEngine.TraceSink {
                     override fun record(stage: String, payloadJson: String) {
-                        events += "{\\"stage\\":\\"" + stage + "\\",\\"data\\":" + payloadJson + "}"
+                        events += "{\"stage\":\"" + stage + "\",\"data\":" + payloadJson + "}"
                     }
                     override fun recordBinary(name: String, bytes: ByteArray) {
                         // LTR and RTL use the same barrier mask; retain one copy per fixture.
                         if (!rtl) {
                             val maskFile = File(maskDir, fixtureId + "-barriers.png")
                             maskFile.writeBytes(bytes)
-                            events += "{\\"stage\\":\\"barrier_mask_export\\",\\"data\\":{\\"file\\":\\"" +
-                                maskFile.name + "\\",\\"format\\":\\"png-grayscale-8bit\\",\\"barriers\\":\\"black\\",\\"background\\":\\"white\\"}}"
+                            events += "{\"stage\":\"barrier_mask_export\",\"data\":{\"file\":\"" +
+                                maskFile.name + "\",\"format\":\"png-grayscale-8bit\",\"barriers\":\"black\",\"background\":\"white\"}}"
                         }
                     }
                 }
