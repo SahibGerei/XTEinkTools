@@ -399,3 +399,57 @@ The overall router's five-panel result on this fixture comes from the high-quali
 - On M7_06, the same row policy drops the valid single top panel, while the other engine family supplies the overall router's correct five-panel candidate.
 - Do not yet tune 0.48 or 0.70. First run a passive counterfactual on the already captured component boxes: replay `mergeFragments` with merge decisions logged pair-by-pair, and compare the current output against a no-merge / more conservative merge variant. This can be done offline from the trace geometry without another CI run or image reprocessing. Then assess whether a candidate topology matching the four-panel custom-order ground truth is even available before considering any production change.
 - The component detail list is capped at 500 records to keep artifacts compact (custom-order: 1,025 omitted details; M7_06: 219). All 9 and 7 credible regions are still recorded in full, so the stage-level diagnosis above is complete; detailed reasons for every tiny rejected component are not.
+
+
+## Offline two-axis merge replay — saved stage coordinates only
+
+No image decoding, Kotlin execution, CI run, APK build, or production edit was performed. The replay ports the current `mergeFragments` pair iteration and `validateRows` grouping/acceptance rules to Python and uses the exact `fragment_merge.before` boxes recorded in the stage traces. It is a geometry counterfactual, not a full detector rerun.
+
+### Important correction: merge #4 is sequential, not an independent original pair
+
+The current custom-order sequence is:
+
+1. Original boxes 1+2 merge: `(280,0)-(391,317)` + `(118,82)-(281,328)` → `(118,0)-(391,328)`.
+2. That union merges with original box 3: `(128,292)-(389,592)` → `(118,0)-(391,592)`.
+3. Original boxes 5+7 merge: `(121,623)-(360,930)` + `(232,858)-(409,1253)` → `(121,623)-(409,1253)`.
+4. That union merges with original box 8: `(100,865)-(279,1254)` → `(100,623)-(409,1254)`.
+
+Therefore merge #4's previously quoted overlap metrics describe a *prior union* plus box 8. If merge #3 is blocked, the algorithm instead considers original boxes 7 and 8 directly: their Y overlap is 99.7%, but their X overlap is only 26.6% of the narrower width. The #4 event cannot be treated as an independent guaranteed-good merge.
+
+### Diagnostic two-axis rule tested
+
+For exploration only, use the existing axis eligibility tests and add an orthogonal consistency condition:
+- `sameRow`: require `overlap_y / min(height) >= 0.48` AND `overlap_x / min(width) >= 0.20`.
+- `sameColumn`: require `overlap_x / min(width) >= 0.48` AND `overlap_y / min(height) >= 0.45`.
+- Keep the existing near-gap condition and exact pair iteration order.
+
+The 0.20 and 0.45 values are diagnostic separators chosen to distinguish the observed pairs, not calibrated production thresholds.
+
+### Replay outcomes
+
+| Fixture / mode | Merge events | Regions after merge | Regions in accepted row groups |
+|---|---:|---:|---:|
+| custom-order — current | 4 | 5 | 0 |
+| custom-order — no-merge | 0 | 9 | 4 |
+| custom-order — two-axis (0.20 / 0.45) | 1 | 8 | 2 |
+| M7_06 — current | 2 | 5 | 4 |
+| M7_06 — no-merge | 0 | 7 | 6 |
+| M7_06 — two-axis (0.20 / 0.45) | 2 | 5 | 4 |
+
+The two-axis rule blocks custom-order merges #1, #2 and #3. It allows a direct merge of original boxes 7+8 (X overlap 26.6%, Y overlap 99.7%). That produces one region where `validateRows` previously saw two regions, so that row becomes a singleton and is rejected. Consequently only the first accepted row (2 regions) remains. This demonstrates that preserving a geometrically plausible merge is not equivalent to preserving the row validator's accepted output.
+
+On M7_06, the same diagnostic rule retains both current useful raw TopologyContact merges (X overlap fractions 0.248 and 0.250; Y overlap fractions 1.000 and 0.994). Raw TopologyContact remains 5 post-merge regions and 4 accepted lower-row regions; the single top region is still rejected by row validation. The previously traced overall `PanelPageTypeRouter` result remains the 5-panel HybridTopology-rescued baseline. This offline replay does **not** rerun the router with modified code and therefore cannot establish a changed-route result.
+
+### No-merge row grouping (exact current validateRows port)
+
+For custom-order, no-merge yields:
+- group 1: original boxes 1+2, height ratio 0.776, accepted;
+- groups 2–5: boxes 3, 4, 5, 6 individually, rejected as singletons;
+- group 6: boxes 7+8, height ratio 0.985, accepted;
+- group 7: box 9 individually, rejected.
+
+This is four regions across two accepted groups, not proof of four correct logical panels. It also exposes a separate limitation: `validateRows` accepts only multi-region rows and discards all singleton rows, which may be legitimate panels in an asymmetric/custom-order layout.
+
+### Decision
+
+The diagnostic two-axis rule is promising as a way to suppress the three destructive current merges while preserving the two M7_06 raw merges, but it does not yet solve custom-order: its allowed direct 7+8 merge reduces accepted row output from four regions to two. The next experiment should compare (a) no-merge and (b) two-axis merge with a diagnostic-only row-validation variant that preserves credible singleton regions, without treating either result as production-ready. Keep the current router's 5-panel M7_06 baseline as a separate route-level invariant.
