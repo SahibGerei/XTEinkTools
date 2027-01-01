@@ -9,6 +9,9 @@ with tempfile.NamedTemporaryFile(suffix=".patch") as f:
     subprocess.run(["git", "apply", "--recount", f.name], check=True)
 print("Applied Xteink device profiles, app preferences, localization and theme support.")
 
+# Banana Comic Converter Micro eReader preset data: Copyright (c) 2026 seethroughme (MIT).
+# Upstream LICENSE: https://github.com/seethroughme/Banana-Comic-Converter/blob/main/LICENSE
+
 main = Path("app/src/main/java/com/xteink/tools/MainActivity.kt")
 source = main.read_text(encoding="utf-8")
 
