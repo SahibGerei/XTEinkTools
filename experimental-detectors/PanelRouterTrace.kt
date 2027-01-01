@@ -201,11 +201,12 @@ internal class PanelRouterTraceRecorder(
         }
         append("}")
     }
-    private fun sameGeometry(before: List<PanelPageTypeRouter.Region>, after: List<PanelPageTypeRouter.Region>): Boolean =
-        before.size == after.size && before.indices.all { i ->
-            val a = before[i]; val b = after[i]
-            a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom && a.polygon == b.polygon
-        }
+    private fun sameGeometry(before: List<PanelPageTypeRouter.Region>, after: List<PanelPageTypeRouter.Region>): Boolean {
+        fun key(r: PanelPageTypeRouter.Region) =
+            listOf(r.left, r.top, r.right, r.bottom, r.polygon.joinToString(";") { it.x.toString() + "," + it.y })
+        return before.size == after.size && before.map(::key).sortedBy { it.toString() } ==
+            after.map(::key).sortedBy { it.toString() }
+    }
     private fun StringBuilder.field(name: String, value: String) {
         append("\"").append(escape(name)).append("\":\"").append(escape(value)).append("\"")
     }
