@@ -47,7 +47,7 @@ internal class PanelRouterTraceRecorder(
     private var candidateSequence = 0
     private var qualitySequence = 0
 
-    fun classification(type: String) { pageType = type }
+    override fun classification(type: String) { pageType = type }
     override fun engineInvoked(name: String) { invoked += name }
 
     override fun candidate(sourceEngine: String, parentCandidateIds: List<String>,
