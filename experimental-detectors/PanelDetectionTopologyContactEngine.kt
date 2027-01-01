@@ -170,7 +170,7 @@ internal object PanelDetectionTopologyContactEngine {
         // merged/diagonal region that would make the remaining fragments misleading.
         val rowInput = distinct.filter { it.area < pageArea * 0.72 }
         traceSink?.record("large_component_filter", "{\"before\":" + regionsJson(distinct) + ",\"after\":" + regionsJson(rowInput) + "}")
-        val layout = validateRows(rowInput, height)
+        val layout = validateRows(rowInput, height, traceSink)
         val accepted = layout.first.toMutableList()
         traceSink?.record("row_validation", "{\"input\":" + regionsJson(rowInput) + ",\"accepted\":" + regionsJson(layout.first) + ",\"accepted_rows\":" + layout.second + "}")
 
@@ -226,7 +226,7 @@ internal object PanelDetectionTopologyContactEngine {
      * two similarly-sized frames whose vertical spans overlap substantially.
      * This intentionally prefers a full-page fallback over isolated artwork cuts.
      */
-    private fun validateRows(input: List<Region>, pageHeight: Int): Pair<List<Region>, Int> {
+    private fun validateRows(input: List<Region>, pageHeight: Int, traceSink: TraceSink? = null): Pair<List<Region>, Int> {
         val sorted = input.sortedBy { (it.top + it.bottom) / 2 }
         val rows = mutableListOf<MutableList<Region>>()
         for (region in sorted) {
