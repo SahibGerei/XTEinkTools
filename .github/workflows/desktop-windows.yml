@@ -77,8 +77,8 @@ jobs:
         if: ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:') }}
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.2.1-alpha
-          name: Xteink CBZ & CBR converter v0.2.1-alpha
+          tag_name: v0.2.2-alpha
+          name: Xteink CBZ & CBR converter v0.2.2-alpha
           files: release/XteinkTools-*-x64.exe
           overwrite_files: true
           fail_on_unmatched_files: true
