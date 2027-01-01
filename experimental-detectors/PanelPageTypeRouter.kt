@@ -567,8 +567,13 @@ internal object PanelPageTypeRouter {
         val routedQuality = assessCandidate("post_route_quality", routed.regions)
         if (routedQuality.accepted) return routed
 
+        val routerRescueParentId = candidateIdsByList?.get(routed.regions)
+        val routerRescueCandidateId = recordCandidate(
+            "router_rescue_input", routed.regions,
+            routerRescueParentId?.let { listOf(it) } ?: emptyList()
+        ).takeIf { traceSink != null }
         val rescueCandidates = listOf(
-            PanelDetectionCandidateSelector.Candidate("router", routed.regions, recordCandidate("router_rescue_input", routed.regions).takeIf { traceSink != null }),
+            PanelDetectionCandidateSelector.Candidate("router", routed.regions, routerRescueCandidateId),
             PanelDetectionCandidateSelector.Candidate("row_local", rowLocalCandidate ?: emptyList(), candidateIdsBySource?.get("row_local")),
             PanelDetectionCandidateSelector.Candidate("topology_contact", topologyContactCandidate, candidateIdsBySource?.get("topology_contact")),
             PanelDetectionCandidateSelector.Candidate(
