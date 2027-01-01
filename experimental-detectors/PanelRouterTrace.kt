@@ -55,7 +55,11 @@ internal class PanelRouterTraceRecorder(
         candidateSequence++
         val id = "candidate-%04d".format(candidateSequence)
         val regionRecords = regions.mapIndexed { index, region ->
-            RegionRecord(id + "-region-" + (index + 1), region)
+            val polygonHash = if (region.polygon.isEmpty()) "none" else
+                region.polygon.joinToString(";") { it.x.toString() + "," + it.y }.hashCode().toUInt().toString(16)
+            val regionId = "region-" + region.left + "_" + region.top + "_" + region.right + "_" +
+                region.bottom + "-" + polygonHash + "-" + (index + 1)
+            RegionRecord(regionId, region)
         }
         candidates += CandidateRecord(id, sourceEngine, parentCandidateIds.toList(), regionRecords)
         return id
