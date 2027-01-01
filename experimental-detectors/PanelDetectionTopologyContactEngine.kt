@@ -126,7 +126,7 @@ internal object PanelDetectionTopologyContactEngine {
                     !credibleBoundary -> "weak_barrier_coverage"
                     else -> "none"
                 }
-                componentTrace += """{"region":${regionJson(region)},"pixels":$tail,"edge_mask":$edgeMask,"page_edges":$pageEdges,"barrier_contacts":$barrierContacts,"page_boundary_contacts":$pageBoundaryContacts,"barrier_coverage":$barrierCoverage,"supported_inner_edges":$supportedEdges,"credible_boundary":$credibleBoundary,"accepted":$acceptedComponent,"rejection":"$rejection"}"""
+                if (componentTrace.size < 500) componentTrace += """{"region":${regionJson(region)},"pixels":$tail,"edge_mask":$edgeMask,"page_edges":$pageEdges,"barrier_contacts":$barrierContacts,"page_boundary_contacts":$pageBoundaryContacts,"barrier_coverage":$barrierCoverage,"supported_inner_edges":$supportedEdges,"credible_boundary":$credibleBoundary,"accepted":$acceptedComponent,"rejection":"$rejection"}"""
             }
             if (acceptedComponent) {
                 components += Component(region, tail, edgeMask, supportedEdges, barrierCoverage)
