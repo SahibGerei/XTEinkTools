@@ -82,6 +82,110 @@ class PanelRouterTraceFixtureTest {
             }
         }
     }
+
+    @Test fun writesCustomOrderCounterfactualEngineCandidates() {
+        val fixtureDir = System.getenv("XTEINK_ROUTER_FIXTURE_DIR")
+        val outputDir = System.getenv("XTEINK_ROUTER_TRACE_OUTPUT_DIR")
+        assumeNotNull("CI must provide the private regression fixture directory", fixtureDir)
+        assumeNotNull("CI must provide a trace output directory", outputDir)
+
+        val source = File(fixtureDir!!, "custom-order-1684348802.rgba")
+        val bytes = source.readBytes()
+        assertTrue("fixture data is truncated: " + source, bytes.size >= 8)
+        val header = ByteBuffer.wrap(bytes, 0, 8).order(ByteOrder.LITTLE_ENDIAN)
+        val width = header.int
+        val height = header.int
+        assertTrue("invalid fixture dimensions", width > 0 && height > 0)
+        assertTrue("fixture RGBA payload has an invalid size",
+            bytes.size.toLong() == 8L + width.toLong() * height.toLong() * 4L)
+
+        val sourcePixels = IntArray(width * height) { index ->
+            val offset = 8 + index * 4
+            val red = bytes[offset].toInt() and 0xff
+            val green = bytes[offset + 1].toInt() and 0xff
+            val blue = bytes[offset + 2].toInt() and 0xff
+            val alpha = bytes[offset + 3].toInt() and 0xff
+            (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+        }
+        val sampleWidth = minOf(width, 900)
+        val sampleHeight = minOf(height, 1600)
+        val pixels = if (sampleWidth == width && sampleHeight == height) sourcePixels
+            else scaleBilinear(sourcePixels, width, height, sampleWidth, sampleHeight)
+
+        val counterfactualDir = File(outputDir!!, "counterfactual")
+        assertTrue("counterfactual output directory must be creatable",
+            counterfactualDir.mkdirs() || counterfactualDir.isDirectory)
+
+        for (rtl in listOf(false, true)) {
+            val direction = if (rtl) "rtl" else "ltr"
+            val classification = PanelPageTypeClassifier.classify(sampleWidth, sampleHeight, pixels)
+            val baseline = PanelPageTypeRouter.detect(sampleWidth, sampleHeight, pixels, rtl)
+
+            // Invoke only the three candidate families skipped by the recorded
+            // REGULAR_GRID route. These calls are diagnostic and do not feed back
+            // into the router or change its selected result.
+            val hybrid = PanelDetectionHybridTopologyEngine.detect(
+                sampleWidth, sampleHeight, pixels, rtl
+            ).map { PanelPageTypeRouter.Region(it.left, it.top, it.right, it.bottom) }
+            val threeBand = PanelDetectionThreeBandEngine.detect(
+                sampleWidth, sampleHeight, pixels, rtl
+            )?.map { PanelPageTypeRouter.Region(it.left, it.top, it.right, it.bottom) } ?: emptyList()
+            val localZone = PanelDetectionLocalZoneEngine.detect(
+                sampleWidth, sampleHeight, pixels, rtl
+            ) ?: emptyList()
+
+            fun candidateJson(name: String, regions: List<PanelPageTypeRouter.Region>): String {
+                val quality = PanelDetectionQualityEvaluator.assess(
+                    sampleWidth, sampleHeight, pixels, regions
+                )
+                val regionJson = regions.joinToString(",") { region ->
+                    """{"left":${region.left},"top":${region.top},"right":${region.right},"bottom":${region.bottom}}"""
+                }
+                val reasons = quality.reasons.joinToString(",") {
+                    "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+                }
+                return "\"$name\":{\"region_count\":${regions.size},\"regions\":[${regionJson}],\"quality\":{\"score\":${quality.score},\"accepted\":${quality.accepted},\"coverage\":${quality.coverage},\"boundary_continuity\":${quality.boundaryContinuity},\"internal_boundary_continuity\":${quality.internalBoundaryContinuity},\"reasons\":[${reasons}]}}"
+            }
+
+            val features = classification.features
+            val json = """
+                {
+                  "schema_version": "router-counterfactual.v1",
+                  "fixture_id": "custom-order-1684348802",
+                  "width": $sampleWidth,
+                  "height": $sampleHeight,
+                  "reading_direction": "$direction",
+                  "classifier": {
+                    "page_type": "${classification.type.name}",
+                    "horizontal_gutters": ${features.horizontalGutters},
+                    "vertical_gutters": ${features.verticalGutters},
+                    "coherent_horizontal_lines": ${features.coherentHorizontalLines},
+                    "coherent_vertical_lines": ${features.coherentVerticalLines},
+                    "coherent_diagonal_lines": ${features.coherentDiagonalLines},
+                    "longest_diagonal_fraction": ${features.longestDiagonalFraction},
+                    "confidence": ${features.confidence}
+                  },
+                  "baseline": {
+                    "source": "${baseline.detector}",
+                    "region_count": ${baseline.regions.size},
+                    "regions": [${baseline.regions.joinToString(",") { r ->
+                        """{"left":${r.left},"top":${r.top},"right":${r.right},"bottom":${r.bottom}}"""
+                    }}]
+                  },
+                  "counterfactual_candidates": {
+                    ${candidateJson("hybrid_topology", hybrid)},
+                    ${candidateJson("three_band", threeBand)},
+                    ${candidateJson("local_zone", localZone)}
+                  },
+                  "note": "Counterfactual engines were invoked independently; outputs did not alter the baseline router result."
+                }
+            """.trimIndent()
+            val file = File(counterfactualDir, "custom-order-$direction.json")
+            file.writeText(json, Charsets.UTF_8)
+            assertTrue("counterfactual trace is empty: " + file, file.length() > 0L)
+        }
+    }
+
     private fun scaleBilinear(
         source: IntArray,
         sourceWidth: Int,
