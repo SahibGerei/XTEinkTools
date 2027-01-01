@@ -110,6 +110,10 @@ jobs:
 
       - name: Add Xteink device profiles, app settings, localization and themes
         run: python3 scripts/apply-device-settings.py
+      - name: Add Micro eReader catalogue and custom resolution
+        run: python3 scripts/apply-device-catalog-custom.py
+      - name: Test Micro eReader catalogue and Custom resolution
+        run: python3 scripts/test-device-catalog-custom.py
 
       - name: Apply Xteink branding and remove duplicate setting labels
         run: python3 scripts/apply-branding.py
@@ -156,6 +160,7 @@ jobs:
           PY
 
       - name: Upload restored source for maintenance
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v6
         with:
           name: XTEinkTools-source-snapshot
@@ -167,12 +172,15 @@ jobs:
             gradle.properties
 
       - name: Build debug APK
+        if: github.event_name != 'pull_request'
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build release variant APK
+        if: github.event_name != 'pull_request'
         run: gradle --no-daemon :app:assembleRelease
 
       - name: Sign release APK with project keystore
+        if: github.event_name != 'pull_request'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -203,6 +211,7 @@ jobs:
           rm -f "$KEYSTORE" "$ALIGNED"
 
       - name: Prepare release artifacts
+        if: github.event_name != 'pull_request'
         run: |
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
@@ -213,12 +222,14 @@ jobs:
             release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha-unsigned.apk
 
       - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request'
         with:
           name: Xteink-CBZ-CBR-converter-0.2.1-alpha-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request'
         with:
           name: XTEinkTools-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
