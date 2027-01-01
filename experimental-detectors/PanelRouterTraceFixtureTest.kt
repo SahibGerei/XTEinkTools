@@ -186,6 +186,56 @@ class PanelRouterTraceFixtureTest {
         }
     }
 
+    @Test fun writesTopologyContactStageTracesForCustomOrderAndControl() {
+        val fixtureDir = System.getenv("XTEINK_ROUTER_FIXTURE_DIR")
+        val outputDir = System.getenv("XTEINK_ROUTER_TRACE_OUTPUT_DIR")
+        assumeNotNull("CI must provide the private regression fixture directory", fixtureDir)
+        assumeNotNull("CI must provide a trace output directory", outputDir)
+        val out = File(outputDir!!, "topology-contact")
+        assertTrue("topology trace directory must be creatable", out.mkdirs() || out.isDirectory)
+        val fixtures = listOf("custom-order-1684348802", "M7_Bleach_Ch278_06")
+        for (fixtureId in fixtures) {
+            val bytes = File(fixtureDir!!, fixtureId + ".rgba").readBytes()
+            assertTrue("fixture data is truncated: " + fixtureId, bytes.size >= 8)
+            val header = ByteBuffer.wrap(bytes, 0, 8).order(ByteOrder.LITTLE_ENDIAN)
+            val width = header.int
+            val height = header.int
+            assertTrue("invalid fixture dimensions", width > 0 && height > 0)
+            assertTrue("fixture RGBA payload has an invalid size", bytes.size.toLong() == 8L + width.toLong() * height.toLong() * 4L)
+            val sourcePixels = IntArray(width * height) { index ->
+                val offset = 8 + index * 4
+                val red = bytes[offset].toInt() and 0xff
+                val green = bytes[offset + 1].toInt() and 0xff
+                val blue = bytes[offset + 2].toInt() and 0xff
+                val alpha = bytes[offset + 3].toInt() and 0xff
+                (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+            }
+            val sampleWidth = minOf(width, 900)
+            val sampleHeight = minOf(height, 1600)
+            val pixels = if (sampleWidth == width && sampleHeight == height) sourcePixels
+                else scaleBilinear(sourcePixels, width, height, sampleWidth, sampleHeight)
+            for (rtl in listOf(false, true)) {
+                val direction = if (rtl) "rtl" else "ltr"
+                val events = mutableListOf<String>()
+                val result = PanelDetectionTopologyContactEngine.detect(
+                    sampleWidth, sampleHeight, pixels, rtl,
+                    PanelDetectionTopologyContactEngine.TraceSink { stage, payload ->
+                        events += "{\"stage\":\"" + stage + "\",\"data\":" + payload + "}"
+                    }
+                )
+                val finalRegions = result.joinToString(",") { region ->
+                    "{\"left\":${region.left},\"top\":${region.top},\"right\":${region.right},\"bottom\":${region.bottom}}"
+                }
+                val json = "{\"schema_version\":\"topology-contact-stage-trace.v1\",\"fixture_id\":\"" + fixtureId +
+                    "\",\"width\":" + sampleWidth + ",\"height\":" + sampleHeight +
+                    ",\"reading_direction\":\"" + direction + "\",\"final_regions\":[" + finalRegions +
+                    "],\"events\":[" + events.joinToString(",") + "]}"
+                val file = File(out, fixtureId + "-" + direction + ".json")
+                file.writeText(json, Charsets.UTF_8)
+                assertTrue("topology stage trace is empty: " + file, file.length() > 0L)
+            }
+        }
+    }
     private fun scaleBilinear(
         source: IntArray,
         sourceWidth: Int,
