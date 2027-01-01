@@ -90,6 +90,13 @@ if not trace_test.is_file():
     trace_test.read_text(encoding="utf-8"), encoding="utf-8"
 )
 
+fixture_test = source_dir / "PanelRouterTraceFixtureTest.kt"
+if not fixture_test.is_file():
+    raise SystemExit(f"Missing router trace fixture test: {fixture_test}")
+(test_dir / "PanelRouterTraceFixtureTest.kt").write_text(
+    fixture_test.read_text(encoding="utf-8"), encoding="utf-8"
+)
+
 selector_test = source_dir / "PanelDetectionCandidateSelectorSmokeTest.kt"
 if not selector_test.is_file():
     raise SystemExit(f"Missing candidate selector smoke test: {selector_test}")
