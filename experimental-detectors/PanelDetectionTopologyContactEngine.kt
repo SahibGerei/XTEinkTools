@@ -650,8 +650,8 @@ internal object PanelDetectionTopologyContactEngine {
     private fun mergeFragments(input: List<Region>, width: Int, height: Int, barriers: BooleanArray, traceSink: TraceSink? = null): List<Region> {
         val regions = input.toMutableList()
         // Trace-only lineage mirrors the region list and never affects decisions.
-        val lineage = input.indices.map { setOf("source-" + (it + 1)) }.toMutableList()
-        val regionIds = input.indices.map { "source-" + (it + 1) }.toMutableList()
+        val lineage = if (traceSink != null) input.indices.map { setOf("source-" + (it + 1)) }.toMutableList() else null
+        val regionIds = if (traceSink != null) input.indices.map { "source-" + (it + 1) }.toMutableList() else null
         var eventIndex = 0
         var mergeIndex = 0
         fun sideSupport(region: Region, horizontal: Boolean, coordinate: Int): Double {
@@ -685,10 +685,10 @@ internal object PanelDetectionTopologyContactEngine {
                 val sameColumn = overlapXOfNarrower >= 0.48f
                 val near = gapX <= max(5, width / 100) && gapY <= max(5, height / 100)
                 val accepted = near && (sameRow || sameColumn)
-                eventIndex++
                 val union = if (accepted) Region(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) else null
                 if (traceSink != null) {
-                    val sourceIds = (lineage[i] + lineage[j]).sorted()
+                    eventIndex++
+                    val sourceIds = (lineage!![i] + lineage[j]).sorted()
                     val parentsJson = sourceIds.joinToString(",") { "\"" + it + "\"" }
                     val resultId = if (accepted) "merge-" + (mergeIndex + 1) else null
                     val resultIdJson = if (resultId == null) "null" else "\"" + resultId + "\""
@@ -716,11 +716,15 @@ internal object PanelDetectionTopologyContactEngine {
                     traceSink.record("fragment_merge_candidate", payload)
                 }
                 if (accepted && union != null) {
-                    mergeIndex++
                     regions[i] = union
-                    lineage[i] = lineage[i] + lineage[j]
-                    regionIds[i] = "merge-" + mergeIndex
-                    regions.removeAt(j); lineage.removeAt(j); regionIds.removeAt(j)
+                    if (traceSink != null) {
+                        mergeIndex++
+                        lineage!![i] = lineage[i] + lineage[j]
+                        regionIds!![i] = "merge-" + mergeIndex
+                        lineage.removeAt(j)
+                        regionIds.removeAt(j)
+                    }
+                    regions.removeAt(j)
                     changed = true
                     break@outer
                 }
@@ -728,8 +732,8 @@ internal object PanelDetectionTopologyContactEngine {
         }
         if (traceSink != null) {
             val finalRegions = regions.indices.joinToString(",") { index ->
-                val ids = lineage[index].sorted().joinToString(",") { "\"" + it + "\"" }
-                "{\"region_id\":\"" + regionIds[index] + "\",\"source_region_ids\":[" + ids +
+                val ids = lineage!![index].sorted().joinToString(",") { "\"" + it + "\"" }
+                "{\"region_id\":\"" + regionIds!![index] + "\",\"source_region_ids\":[" + ids +
                     "],\"bbox\":" + regionJson(regions[index]) + "}"
             }
             traceSink.record("fragment_merge_lineage_final", "{\"regions\":[" + finalRegions + "]}")
