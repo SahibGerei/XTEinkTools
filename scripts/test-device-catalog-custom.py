@@ -23,6 +23,7 @@ assert 'raw.toIntOrNull()?.takeIf { it in 200..5000 } ?: fallback' in source
 assert 'putString("custom_width", customWidthText)' in source
 assert 'putString("custom_height", customHeightText)' in source
 assert 'if (device == "custom")' in source
+assert 'Профили других производителей задают только разрешение и не гарантируют совместимость формата XTC/XTCH.' in source
 assert 'label = { Text(tr("Ширина (px)", appLanguage)) }' in source
 assert 'label = { Text(tr("Высота (px)", appLanguage)) }' in source
 
