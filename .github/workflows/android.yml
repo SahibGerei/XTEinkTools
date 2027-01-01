@@ -110,6 +110,8 @@ jobs:
 
       - name: Add Xteink device profiles, app settings, localization and themes
         run: python3 scripts/apply-device-settings.py
+      - name: Add Micro eReader catalogue and custom resolution
+        run: python3 scripts/apply-device-catalog-custom.py
 
       - name: Apply Xteink branding and remove duplicate setting labels
         run: python3 scripts/apply-branding.py
