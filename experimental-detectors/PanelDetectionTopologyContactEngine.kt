@@ -26,7 +26,10 @@ internal object PanelDetectionTopologyContactEngine {
         val barrierCoverage: Float
     )
 
-    internal fun interface TraceSink { fun record(stage: String, payloadJson: String) }
+    internal fun interface TraceSink {
+        fun record(stage: String, payloadJson: String)
+        fun recordBinary(name: String, bytes: ByteArray) {}
+    }
 
     fun detect(width: Int, height: Int, argb: IntArray, rtl: Boolean, traceSink: TraceSink? = null): List<Region> {
         require(width > 0 && height > 0 && argb.size >= width * height)
@@ -45,6 +48,9 @@ internal object PanelDetectionTopologyContactEngine {
         val closed = erode(dilate(opened, width, height), width, height)
         // Bridge only tiny, collinear gaps in already-thick barrier strokes.
         val barriers = bridgeShortGaps(closed, width, height, 10)
+        if (traceSink != null) {
+            traceSink.recordBinary("barrier-mask.png", encodeBarrierMaskPng(barriers, width, height))
+        }
         val light = BooleanArray(size) { !barriers[it] }
         val visited = BooleanArray(size)
         val queue = IntArray(size)
@@ -546,6 +552,46 @@ internal object PanelDetectionTopologyContactEngine {
             ",\"continuation_definition\":\"extension barrier hits / (side contact hits + extension barrier hits); max 240 px, stop after 3 misses\"" +
             ",\"inner_barrier_run_min_length\":\"max(12 px, 15% of bbox dimension); no record-count cap\"" +
             ",\"regions\":[" + rows.joinToString(",") + "]}"
+    }
+
+    /**
+     * Encode the post-morphology barrier mask as an 8-bit grayscale PNG.
+     * Black pixels are barriers; white pixels are non-barrier space.
+     * Called only by the passive diagnostic trace path.
+     */
+    private fun encodeBarrierMaskPng(mask: BooleanArray, w: Int, h: Int): ByteArray {
+        val compressed = java.io.ByteArrayOutputStream()
+        java.util.zip.DeflaterOutputStream(compressed).use { deflater ->
+            for (y in 0 until h) {
+                deflater.write(0)
+                for (x in 0 until w) deflater.write(if (mask[y * w + x]) 0 else 255)
+            }
+        }
+        val output = java.io.ByteArrayOutputStream()
+        output.write(byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10))
+        fun be32(value: Int) = byteArrayOf(
+            (value ushr 24).toByte(), (value ushr 16).toByte(),
+            (value ushr 8).toByte(), value.toByte()
+        )
+        fun chunk(type: String, data: ByteArray) {
+            val typeBytes = type.toByteArray(Charsets.US_ASCII)
+            output.write(be32(data.size))
+            output.write(typeBytes)
+            output.write(data)
+            val crc = java.util.zip.CRC32()
+            crc.update(typeBytes)
+            crc.update(data)
+            output.write(be32(crc.value.toInt()))
+        }
+        val header = ByteArray(13)
+        be32(w).copyInto(header, 0)
+        be32(h).copyInto(header, 4)
+        header[8] = 8
+        header[9] = 0
+        chunk("IHDR", header)
+        chunk("IDAT", compressed.toByteArray())
+        chunk("IEND", ByteArray(0))
+        return output.toByteArray()
     }
 
     private fun regionJson(region: Region): String = "{\"left\":" + region.left + ",\"top\":" + region.top + ",\"right\":" + region.right + ",\"bottom\":" + region.bottom + "}"
