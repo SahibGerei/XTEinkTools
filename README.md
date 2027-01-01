@@ -14,10 +14,9 @@ An Android app for preparing comic archives and images for **Xteink e-readers**.
 
 - **CBZ and CBR:** open comic archives from the device, file picker or Android share/open intents.
 - **XTC and XTCH output:** prepare monochrome and grayscale files for compatible Xteink readers.
-- **Device profiles:**
-  - Xteink X3 — 528 × 792
-  - Xteink X4 — 480 × 800
-  - Xteink X4 Pro — 480 × 800
+- **Micro eReader profiles:** Xteink X3 (528 × 792), X4 (480 × 800), X4 Pro (480 × 800), X4 Ultra (688 × 1144), Boox Picco (480 × 800), Metalio E Ink 4 (480 × 800), Metalio E Ink 4 Plus (684 × 1216) and Eegoread A4 (552 × 768).
+- **Custom resolution:** enter width and height from 200 to 5000 px; the values are saved in app preferences.
+- Non-Xteink profiles set output dimensions only and do not guarantee XTC/XTCH compatibility with those readers.
 - **Preview and image positioning:** inspect comic pages, zoom and pan images before conversion.
 - **Panel-by-Panel:** automatically analyse comic and manga pages and split detected panels into individual reading frames, with configurable reading direction (LTR / RTL).
 - **Automatic bubble and text enlargement:** offline ONNX detection adds up to 10 speech-bubble views and up to 3 separate text/SFX views per panel (13 views maximum). Each zoom keeps the complete panel visible as a dimmed context and enlarges one target in place. This feature is enabled by default in Panel-by-Panel mode; it detects regions but does not OCR or transcribe dialogue.
