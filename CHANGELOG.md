@@ -4,7 +4,10 @@ Notable changes are listed here. Versions before the first public release are de
 
 ## Unreleased
 
-- Future changes will be listed here.
+- Add the seven Micro eReader presets from Banana Comic Converter: Xteink X3, Xteink X4 / X4 Pro, Xteink X4 Ultra, Boox Picco, Metalio E Ink 4, Metalio E Ink 4 Plus and Eegoread A4.
+- Add a Custom resolution profile with persisted width and height values (200–5000 px); use the selected dimensions for preview, page sizing and export.
+- Clarify that non-Xteink profiles define output dimensions only and do not imply XTC/XTCH compatibility with those devices.
+- Include device-catalogue regression checks and preserve the upstream MIT attribution.
 
 ## 0.2.0-alpha (2026-12-22)
 
