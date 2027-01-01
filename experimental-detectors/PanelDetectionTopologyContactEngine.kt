@@ -50,6 +50,7 @@ internal object PanelDetectionTopologyContactEngine {
         val queue = IntArray(size)
         val components = mutableListOf<Component>()
         var connectedComponentCount = 0
+        val componentTrace = mutableListOf<String>()
         val pageArea = size.toLong()
 
         for (seed in 0 until size) {
@@ -95,7 +96,7 @@ internal object PanelDetectionTopologyContactEngine {
                 } else pageBoundaryContacts++
             }
             val region = Region(minX, minY, maxX + 1, maxY + 1)
-            connectedComponentCount++
+            if (traceSink != null) connectedComponentCount++
             val bboxArea = region.area
             // Exclude the exterior page/background and tiny white holes.
             val supportedEdges = countSupportedEdges(region, barriers, width, height)
@@ -111,9 +112,31 @@ internal object PanelDetectionTopologyContactEngine {
                 pageEdges == 1 -> barrierCoverage >= 0.24f && supportedEdges >= 1
                 else -> barrierCoverage >= 0.38f && supportedEdges >= 2
             }
-            if (tail >= max(180, (pageArea * 0.006).toInt()) &&
-                region.width >= width * 0.10f && region.height >= height * 0.07f &&
-                bboxArea < pageArea * 0.94 && credibleBoundary) {
+            val enoughPixels = tail >= max(180, (pageArea * 0.006).toInt())
+            val enoughWidth = region.width >= width * 0.10f
+            val enoughHeight = region.height >= height * 0.07f
+            val notExterior = bboxArea < pageArea * 0.94
+            val acceptedComponent = enoughPixels && enoughWidth && enoughHeight && notExterior && credibleBoundary
+            if (traceSink != null) {
+                val rejection = when {
+                    !enoughPixels -> "too_few_pixels"
+                    !enoughWidth -> "too_narrow"
+                    !enoughHeight -> "too_short"
+                    !notExterior -> "exterior_bbox"
+                    !credibleBoundary -> "weak_barrier_coverage"
+                    else -> "none"
+                }
+                componentTrace += "{\\"region\\":" + regionJson(region) +
+                    ",\\"pixels\\":" + tail + ",\\"edge_mask\\":" + edgeMask +
+                    ",\\"page_edges\\":" + pageEdges + ",\\"barrier_contacts\\":" + barrierContacts +
+                    ",\\"page_boundary_contacts\\":" + pageBoundaryContacts +
+                    ",\\"barrier_coverage\\":" + barrierCoverage +
+                    ",\\"supported_inner_edges\\":" + supportedEdges +
+                    ",\\"credible_boundary\\":" + credibleBoundary +
+                    ",\\"accepted\\":" + acceptedComponent +
+                    ",\\"rejection\\":\\""+ rejection + "\\"}"
+            }
+            if (acceptedComponent) {
                 components += Component(region, tail, edgeMask, supportedEdges, barrierCoverage)
             }
         }
