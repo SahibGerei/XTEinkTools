@@ -130,7 +130,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: SahibGerei/XTEinkTools-test-data
-          ref: main
+          ref: docs/regression-protocol-baseline
           token: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
           path: test-data
 
@@ -172,6 +172,11 @@ jobs:
           XTEINK_ROUTER_FIXTURE_DIR: ${{ runner.temp }}/router-fixtures
           XTEINK_ROUTER_TRACE_OUTPUT_DIR: ${{ github.workspace }}/router-traces
         run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Validate router trace dumps and build merge-first report
+        run: |
+          python3 test-data/schemas/router-trace.v1.1/validate_trace.py router-traces/*.json
+          python3 test-data/schemas/router-trace.v1.1/report_merge_first.py --traces router-traces --output router-traces/merge-first.md
 
       - name: Upload Android router trace dumps
         uses: actions/upload-artifact@v6
