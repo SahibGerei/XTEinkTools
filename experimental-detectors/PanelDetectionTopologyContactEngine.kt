@@ -26,7 +26,9 @@ internal object PanelDetectionTopologyContactEngine {
         val barrierCoverage: Float
     )
 
-    fun detect(width: Int, height: Int, argb: IntArray, rtl: Boolean): List<Region> {
+    internal fun interface TraceSink { fun record(stage: String, payloadJson: String) }
+
+    fun detect(width: Int, height: Int, argb: IntArray, rtl: Boolean, traceSink: TraceSink? = null): List<Region> {
         require(width > 0 && height > 0 && argb.size >= width * height)
         if (width < 100 || height < 100) return listOf(Region(0, 0, width, height))
 
@@ -47,6 +49,7 @@ internal object PanelDetectionTopologyContactEngine {
         val visited = BooleanArray(size)
         val queue = IntArray(size)
         val components = mutableListOf<Component>()
+        var connectedComponentCount = 0
         val pageArea = size.toLong()
 
         for (seed in 0 until size) {
@@ -92,6 +95,7 @@ internal object PanelDetectionTopologyContactEngine {
                 } else pageBoundaryContacts++
             }
             val region = Region(minX, minY, maxX + 1, maxY + 1)
+            connectedComponentCount++
             val bboxArea = region.area
             // Exclude the exterior page/background and tiny white holes.
             val supportedEdges = countSupportedEdges(region, barriers, width, height)
@@ -114,31 +118,46 @@ internal object PanelDetectionTopologyContactEngine {
             }
         }
 
-        if (components.isEmpty()) return listOf(Region(0, 0, width, height))
+        traceSink?.record("connected_components", "{\"total\":" + connectedComponentCount + ",\"credible\":" + components.size + ",\"regions\":" + regionsJson(components.map { it.region }) + "}")
+        if (components.isEmpty()) {
+            traceSink?.record("early_fallback", "{\"reason\":\"no_credible_components\"}")
+            return listOf(Region(0, 0, width, height))
+        }
 
         // Components inside one panel may be separated by remaining ink. Merge
         // only when their boxes are close and overlap strongly in one dimension;
         // never bridge a page-scale gutter.
-        val merged = mergeFragments(components.map { it.region }, width, height)
+        val componentRegions = components.map { it.region }
+        val merged = mergeFragments(componentRegions, width, height)
+        traceSink?.record("fragment_merge", "{\"before\":" + regionsJson(componentRegions) + ",\"after\":" + regionsJson(merged) + "}")
         val candidates = merged.filter {
             it.width >= width * 0.10f && it.height >= height * 0.07f &&
                 it.area >= pageArea * 0.006 && it.area < pageArea * 0.90
         }
+        traceSink?.record("size_filter", "{\"before\":" + regionsJson(merged) + ",\"after\":" + regionsJson(candidates) + "}")
         val nonNested = candidates.filterNot { a ->
             candidates.any { b -> a != b && contains(b, a) &&
                 b.area >= a.area * 1.35 }
         }
+        traceSink?.record("nested_filter", "{\"before\":" + regionsJson(candidates) + ",\"after\":" + regionsJson(nonNested) + "}")
         val distinct = nonNested.distinctBy {
             listOf(it.left / 8, it.top / 8, it.right / 8, it.bottom / 8)
         }
-        if (distinct.size <= 1 || distinct.size > 24) return listOf(Region(0, 0, width, height))
+        traceSink?.record("deduplication", "{\"before\":" + regionsJson(nonNested) + ",\"after\":" + regionsJson(distinct) + "}")
+        if (distinct.size <= 1 || distinct.size > 24) {
+            traceSink?.record("early_fallback", "{\"reason\":\"distinct_count_out_of_range\",\"count\":" + distinct.size + "}")
+            return listOf(Region(0, 0, width, height))
+        }
 
         // Keep only candidates that participate in a coherent multi-row layout.
         // Isolated components are commonly speech bubbles or dense artwork, not panels.
         // Very large components are also rejected here: they often represent a
         // merged/diagonal region that would make the remaining fragments misleading.
-        val layout = validateRows(distinct.filter { it.area < pageArea * 0.72 }, height)
+        val rowInput = distinct.filter { it.area < pageArea * 0.72 }
+        traceSink?.record("large_component_filter", "{\"before\":" + regionsJson(distinct) + ",\"after\":" + regionsJson(rowInput) + "}")
+        val layout = validateRows(rowInput, height)
         val accepted = layout.first.toMutableList()
+        traceSink?.record("row_validation", "{\"input\":" + regionsJson(rowInput) + ",\"accepted\":" + regionsJson(layout.first) + ",\"accepted_rows\":" + layout.second + "}")
 
         // Recover a full-width panel row when a strong, continuous horizontal
         // frame separates it from the rest of the page. This is important for
@@ -146,6 +165,8 @@ internal object PanelDetectionTopologyContactEngine {
         // upper panel above a multi-panel lower layout). Thin speedlines do not
         // qualify because support must span almost the entire inner page width.
         val separators = detectFullWidthSeparators(width, height, argb)
+        traceSink?.record("full_width_separators", "{\"rows\":[" + separators.joinToString(",") + "]}")
+        val acceptedBeforeBands = accepted.toList()
         if (separators.isNotEmpty()) {
             val boundaries = listOf(0) + separators + listOf(height)
             for (i in 0 until boundaries.lastIndex) {
@@ -164,14 +185,19 @@ internal object PanelDetectionTopologyContactEngine {
 
         // A single full-width row is valid when a strong frame line establishes
         // the split. Otherwise retain the stricter multi-row topology requirement.
+        traceSink?.record("separator_band_recovery", "{\"before\":" + regionsJson(acceptedBeforeBands) + ",\"after\":" + regionsJson(accepted) + "}")
         val hasStackedRows = separators.isNotEmpty() && accepted.size >= 2
         if (!hasStackedRows && (layout.first.size < 4 || layout.second < 2)) {
+            traceSink?.record("final_fallback", "{\"reason\":\"insufficient_multirow_layout\",\"validated_regions\":" + layout.first.size + ",\"validated_rows\":" + layout.second + "}")
             return listOf(Region(0, 0, width, height))
         }
         if (accepted.size < 2 || accepted.size > 24) {
+            traceSink?.record("final_fallback", "{\"reason\":\"accepted_count_out_of_range\",\"count\":" + accepted.size + "}")
             return listOf(Region(0, 0, width, height))
         }
-        return readingOrder(accepted, rtl)
+        val ordered = readingOrder(accepted, rtl)
+        traceSink?.record("final_result", "{\"regions\":" + regionsJson(ordered) + "}")
+        return ordered
     }
 
     /**
@@ -259,6 +285,10 @@ internal object PanelDetectionTopologyContactEngine {
         }
         return result.filter { it >= h * 0.12f && it <= h * 0.88f }
     }
+
+    private fun regionJson(region: Region): String = "{\"left\":" + region.left + ",\"top\":" + region.top + ",\"right\":" + region.right + ",\"bottom\":" + region.bottom + "}"
+
+    private fun regionsJson(regions: List<Region>): String = "[" + regions.joinToString(",") { regionJson(it) } + "]"
 
     private fun bridgeShortGaps(src: BooleanArray, w: Int, h: Int, maxGap: Int): BooleanArray {
         val out = src.copyOf()
