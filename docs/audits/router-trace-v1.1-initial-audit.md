@@ -358,3 +358,44 @@ The test writes four compact JSON files under `router-traces/topology-contact/`;
 To avoid accidental APK builds from subsequent draft-PR synchronization events, the Android workflow now also skips all ONNX/APK/sign/release steps when the PR head is `diagnostics/router-trace-v1.1`. The normal build path on other branches is unchanged. The diagnostics-only manual dispatch remains the intended run path.
 
 **Not run yet:** the new Kotlin instrumentation and fixture test have not yet been compiled or executed. No new artifact or APK has been produced. The next operation is one manual workflow dispatch with `diagnostics_only=true`; after it completes, inspect the four JSON traces and compare where the custom-order candidate is lost against the M7_06 control.
+
+
+## TopologyContact passive stage trace results — run #53151623779
+
+The diagnostics-only workflow completed successfully at commit `9fb7d6209cf1c83da94131351199789c53a09631`. The artifact is `android-router-trace-v1.1` (artifact ID `18407016485`, 61,207 bytes). It contains four new stage traces: custom-order and M7_06, LTR and RTL. Existing canonical router traces are also included. The run skipped ONNX model installation/tests, APK builds, signing, release artifacts, and GitHub Release publication.
+
+### custom-order-1684348802
+
+Both directions have identical geometry and stage decisions:
+
+1. Connected-component extraction finds 1,525 total components and 9 credible regions.
+2. `mergeFragments` reduces 9 regions to 5. The critical first merged group is:
+   - `(280,0)-(391,317)`
+   - `(118,82)-(281,328)`
+   - `(128,292)-(389,592)`
+   which becomes `(118,0)-(391,592)`.
+3. This merge is permitted by the current pairwise rule: regions are considered near when both axis gaps are within max(5 px, 1% of page dimension), and merge when either vertical overlap relative to the smaller height or horizontal overlap relative to the smaller width is at least 0.48. The first pair has strong vertical overlap; the third joins through horizontal overlap. The union spans what visually corresponds to multiple distinct left-side panels.
+4. Row validation then receives five regions and groups them into four row groups. Three are single-region groups; the only two-region group has height ratio 0.445 (<0.70). Thus zero rows pass validation.
+5. Full-width separator detection finds only y=1256. Separator-band recovery therefore creates two full-width regions, which become the final TopologyContact result.
+
+**Primary loss point on this fixture: over-merging in `mergeFragments`, followed by row validation rejecting the remaining unpaired components.** The final two-band result is a downstream fallback, not the original component extraction result. This is stronger evidence than the earlier generic route-coverage hypothesis, though it does not yet prove that changing the merge threshold alone would yield the correct four-panel layout.
+
+### M7_Bleach_Ch278_06 control
+
+The standalone TopologyContact engine is not itself the known-good five-panel result; the fixture is the known-good control for the overall router. Its trace shows why the distinction matters:
+
+- 719 total components, 7 credible regions;
+- fragment merging reduces 7 to 5 (two nearby component pairs are merged);
+- row validation accepts two two-region rows, but rejects the single-region top row;
+- no full-width separators are found;
+- the standalone TopologyContact output therefore contains four lower regions and omits the large top panel.
+
+The overall router's five-panel result on this fixture comes from the high-quality HybridTopology rescue path, not this standalone TopologyContact candidate. This is a useful control: it demonstrates that the TopologyContact row validator's single-region rejection is not specific to the custom-order failure.
+
+### Interpretation and next diagnostic
+
+- The custom-order trace now localizes the first structural collapse to `mergeFragments` (9→5), not QualityEvaluator or CandidateSelector.
+- The row validator's requirement for at least two similarly sized, vertically overlapping regions per row then discards every remaining row on custom-order.
+- On M7_06, the same row policy drops the valid single top panel, while the other engine family supplies the overall router's correct five-panel candidate.
+- Do not yet tune 0.48 or 0.70. First run a passive counterfactual on the already captured component boxes: replay `mergeFragments` with merge decisions logged pair-by-pair, and compare the current output against a no-merge / more conservative merge variant. This can be done offline from the trace geometry without another CI run or image reprocessing. Then assess whether a candidate topology matching the four-panel custom-order ground truth is even available before considering any production change.
+- The component detail list is capped at 500 records to keep artifacts compact (custom-order: 1,025 omitted details; M7_06: 219). All 9 and 7 credible regions are still recorded in full, so the stage-level diagnosis above is complete; detailed reasons for every tiny rejected component are not.
