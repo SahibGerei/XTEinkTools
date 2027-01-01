@@ -7,9 +7,8 @@ export interface DeviceProfileGroup { id: string; label: string; profiles: Devic
 export const DEVICE_PROFILE_GROUPS: DeviceProfileGroup[] = [
   { id: 'micro-ereader', label: 'Micro eReader', profiles: [
     { id: 'x3', label: 'Xteink X3 (528 × 792)', width: 528, height: 792, diagonal: 3.68, display: 'bw' },
-    { id: 'x4', label: 'Xteink X4 (480 × 800)', width: 480, height: 800, diagonal: 4.26, display: 'bw' },
-    { id: 'x4pro', label: 'Xteink X4 Pro (480 × 800)', width: 480, height: 800, diagonal: 4.26, display: 'bw' },
-    { id: 'x4-ultra', label: 'Xteink X4 Ultra (688 × 1144)', width: 688, height: 1144, diagonal: 4.3, display: 'bw' },
+    { id: 'x4', label: 'Xteink X4 / X4 Pro (480 × 800)', width: 480, height: 800, diagonal: 4.26, display: 'bw' },
+    { id: 'x4-ultra', label: 'Xteink X4 Ultra (688 × 1144, 16 greys)', width: 688, height: 1144, diagonal: 4.3, display: 'bw' },
     { id: 'boox-picco', label: 'Boox Picco (480 × 800)', width: 480, height: 800, diagonal: 3.97, display: 'bw' },
     { id: 'metalio-eink-4', label: 'Metalio E Ink 4 (480 × 800)', width: 480, height: 800, diagonal: 3.97, display: 'bw' },
     { id: 'metalio-eink-4-plus', label: 'Metalio E Ink 4 Plus (684 × 1216)', width: 684, height: 1216, diagonal: 4.7, display: 'bw' },
