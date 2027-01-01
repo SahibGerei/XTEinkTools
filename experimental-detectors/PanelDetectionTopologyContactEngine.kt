@@ -133,7 +133,7 @@ internal object PanelDetectionTopologyContactEngine {
             }
         }
 
-        traceSink?.record("connected_components", "{\"total\":" + connectedComponentCount + ",\"credible\":" + components.size + ",\"components\":[" + componentTrace.joinToString(",") + "],\"regions\":" + regionsJson(components.map { it.region }) + "}")
+        traceSink?.record("connected_components", "{\"total\":" + connectedComponentCount + ",\"credible\":" + components.size + ",\"detail_limit\":500,\"detail_truncated\":" + (connectedComponentCount - componentTrace.size).coerceAtLeast(0) + ",\"components\":[" + componentTrace.joinToString(",") + "],\"regions\":" + regionsJson(components.map { it.region }) + "}")
         if (components.isEmpty()) {
             traceSink?.record("early_fallback", "{\"reason\":\"no_credible_components\"}")
             return listOf(Region(0, 0, width, height))
