@@ -50,7 +50,7 @@ replace_once(
 )
 replace_once(
     r'                                    Text("${if (device == "x3") "Xteink X3 · 528 × 792" else if (device == "x4pro") "Xteink X4 Pro · 480 × 800" else "Xteink X4 · 480 × 800"} · ${when(appLanguage) { "ru" -> "Русский"; "zh" -> "简体中文"; else -> "English" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
-    r'                                    Text("${deviceLabel(device, customWidthText, customHeightText)} · ${when(appLanguage) { "ru" -> "Русский"; "zh" -> "简体中文"; else -> "English" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
+    r'                                    Text("${deviceLabel(device, customWidthText, customHeightText, appLanguage)} · ${when(appLanguage) { "ru" -> "Русский"; "zh" -> "简体中文"; else -> "English" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
     "home device summary",
 )
 old_dropdown = '                    item { SettingDropdown(tr("Устройство", appLanguage), when(device) { "x3" -> "Xteink X3 · 528 × 792"; "x4pro" -> "Xteink X4 Pro · 480 × 800"; else -> "Xteink X4 · 480 × 800" }, listOf("Xteink X3 · 528 × 792", "Xteink X4 · 480 × 800", "Xteink X4 Pro · 480 × 800")) { device = when { it.startsWith("Xteink X3") -> "x3"; it.startsWith("Xteink X4 Pro") -> "x4pro"; else -> "x4" } } }'
@@ -59,9 +59,9 @@ new_dropdown = '''                    item {
                             "Xteink X3 · 528 × 792", "Xteink X4 / X4 Pro · 480 × 800",
                             "Xteink X4 Ultra · 688 × 1144", "Boox Picco · 480 × 800",
                             "Metalio E Ink 4 · 480 × 800", "Metalio E Ink 4 Plus · 684 × 1216",
-                            "Eegoread A4 · 552 × 768", "Custom resolution",
+                            "Eegoread A4 · 552 × 768", tr("Пользовательское разрешение", appLanguage),
                         )
-                        SettingDropdown(tr("Устройство", appLanguage), deviceLabel(device, customWidthText, customHeightText), deviceOptions) {
+                        SettingDropdown(tr("Устройство", appLanguage), deviceLabel(device, customWidthText, customHeightText, appLanguage), deviceOptions) {
                             device = when (it) {
                                 "Xteink X3 · 528 × 792" -> "x3"
                                 "Xteink X4 / X4 Pro · 480 × 800" -> "x4"
@@ -112,7 +112,7 @@ anchor = '@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nprivate fun Xtei
 helpers = '''private fun safeDimension(raw: String, fallback: Int): Int =
     raw.toIntOrNull()?.takeIf { it in 200..5000 } ?: fallback
 
-private fun deviceLabel(device: String, customWidth: String, customHeight: String): String = when (device) {
+private fun deviceLabel(device: String, customWidth: String, customHeight: String, language: String): String = when (device) {
     "x3" -> "Xteink X3 · 528 × 792"
     "x4pro" -> "Xteink X4 / X4 Pro · 480 × 800"
     "x4-ultra" -> "Xteink X4 Ultra · 688 × 1144"
@@ -120,7 +120,7 @@ private fun deviceLabel(device: String, customWidth: String, customHeight: Strin
     "metalio-eink-4" -> "Metalio E Ink 4 · 480 × 800"
     "metalio-eink-4-plus" -> "Metalio E Ink 4 Plus · 684 × 1216"
     "eegoread-a4" -> "Eegoread A4 · 552 × 768"
-    "custom" -> "Custom · " + safeDimension(customWidth, 480) + " × " + safeDimension(customHeight, 800)
+    "custom" -> tr("Пользовательское разрешение", language) + " · " + safeDimension(customWidth, 480) + " × " + safeDimension(customHeight, 800)
     else -> "Xteink X4 / X4 Pro · 480 × 800"
 }
 
