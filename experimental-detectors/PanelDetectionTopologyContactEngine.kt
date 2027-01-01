@@ -700,8 +700,8 @@ internal object PanelDetectionTopologyContactEngine {
                         ",\"right\":" + sideSupport(union, false, union.right - 1) + "}"
                     val payload = "{\"event_index\":" + eventIndex +
                         ",\"pass\":" + passes +
-                        ",\"candidate_a_id\":\"" + regionIds[i] + "\"" +
-                        ",\"candidate_b_id\":\"" + regionIds[j] + "\"" +
+                        ",\"candidate_a_id\":\"" + regionIds!![i] + "\"" +
+                        ",\"candidate_b_id\":\"" + regionIds!![j] + "\"" +
                         ",\"source_region_ids\":[" + parentsJson + "]" +
                         ",\"bbox_a\":" + regionJson(a) + ",\"bbox_b\":" + regionJson(b) +
                         ",\"gap_x_px\":" + gapX + ",\"gap_y_px\":" + gapY +
@@ -719,7 +719,7 @@ internal object PanelDetectionTopologyContactEngine {
                     regions[i] = union
                     if (traceSink != null) {
                         mergeIndex++
-                        lineage!![i] = lineage[i] + lineage[j]
+                        lineage!![i] = lineage!![i] + lineage!![j]
                         regionIds!![i] = "merge-" + mergeIndex
                         lineage!!.removeAt(j)
                         regionIds!!.removeAt(j)
