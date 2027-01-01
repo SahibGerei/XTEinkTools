@@ -183,3 +183,73 @@ All experiments must remain diagnostic and fixture-scoped until visual overlays 
 ## Build and artifact budget
 
 This follow-up used only the existing source and the already-created v1.1 trace artifact. No workflow was rerun, no APK or test build was created, no new artifact was uploaded, and no existing artifact was deleted. Continue with offline analysis of existing JSON and source first. A new build is justified only when a specific missing observation cannot be obtained otherwise and its expected value is clear.
+
+
+## Geometry-aware boundary completeness audit — existing v1.1 traces
+
+This pass compares the internal edges implied by each candidate's recorded bounding boxes. It is a structural comparison, not a pixel-level gutter detector: coincident bbox edges show where candidates partition the page, but do not by themselves prove that an edge is a real panel separator. The visual ground truth already recorded above remains the authority for the two known mismatches.
+
+### Bubble-control 1684348777 — boundaries present in alternatives, but no correct partition
+
+Page dimensions in the trace: 900×1600.
+
+The final two-region candidate has only one internal boundary: a full-width horizontal edge at y=707. It has no internal vertical edges.
+
+Recorded alternatives expose different, incomplete structures:
+- `full_width_bands`: full-width horizontal boundaries at y=315 and y=706. These match the two upper full-width panel transitions, but leave the lower area as one undivided strip.
+- `row_local`: vertical boundaries at x=441 across y=0..707, and x=378 and x=588 across y=707..1600; its only horizontal internal boundary is y=707. This divides the upper two panels into left/right halves and the lower area into three columns, which does not match the visual five-panel layout.
+- `topology_contact`: full-width horizontal boundaries at y=324 and y=697; again, three strips rather than the expected mixed lower-left/lower-right topology.
+- `hybrid_topology`: three isolated boxes, not a page partition.
+
+The expected layout requires two full-width upper panels, then a lower-left area split into two stacked panels beside one tall lower-right panel. No recorded candidate contains that complete combination: the band candidates lack the lower-left internal horizontal boundary and lower-right partition; RowLocal's lower vertical cuts are in the wrong arrangement; HybridTopology is sparse and non-covering.
+
+The final merge removes the only useful RowLocal vertical evidence by converting 5 regions to 2 full-width bands. However, simply disabling that merge would retain the wrong five-region RowLocal geometry. The more fundamental gap is that none of the recorded candidates represents the expected mixed topology. The rescue dead zone remains secondary.
+
+### Custom-order 1684348802 — no candidate boundary evidence beyond one horizontal split
+
+Page dimensions in the trace: 900×1600.
+
+The final candidate and the only non-empty candidate (`topology_contact`) both contain exactly one internal edge: a full-width horizontal boundary at y=1256. There are no internal vertical edges and no partial-width horizontal edges in any recorded candidate.
+
+The expected reading layout is four panels: a large right panel, upper-left, middle-left, and bottom. That requires internal boundaries with mixed horizontal/vertical extent, not just one full-width horizontal split. Thus the trace confirms a candidate-generation/route-coverage gap in the recorded run: the evaluated engines did not produce the needed geometry, while hybrid_topology, three_band, and local_zone were skipped. This is stronger evidence than merely observing that the final count is two.
+
+We still cannot infer whether one of the skipped engines would have generated the correct four-panel layout. That requires a separate diagnostic comparison, not an assumption that forcing all engines will fix it.
+
+### Controls — selected boundaries are structurally consistent with their accepted layouts
+
+| Fixture | Final internal boundaries from bboxes | Interpretation |
+|---|---|---|
+| bleach_278_05 | Full-width horizontal edges near y=336 and y=695 | Three-strip layout; consistent with the accepted fixture interpretation. |
+| bleach_278_08 | Full-width horizontal edges at y=520 and y=658 | Three-strip layout; consistent with the accepted fixture interpretation. |
+| page_20 | Full-width horizontal edges near y=547 and y=794 | Three-strip layout; consistent with the accepted fixture interpretation. |
+| M7_Bleach_Ch278_06 | One large upper box plus four lower boxes; selected HybridTopology has five regions | The selected candidate preserves the large upper panel and the four lower panels; TopologyContact's four-region alternative lacks the large upper region. This is a useful successful rescue example. |
+| bleach-278-17 | One full-width upper region and four lower regions with partial-width boundaries | The selected five-region TopologyContact result is distinct from RowLocal's merged two-region alternative. This confirms that a merge event alone is not grounds for globally disabling HorizontalBandMerge. |
+
+The control comparison also shows why a single region-count or coverage metric is insufficient: the useful difference between the M7_06 four-region and five-region candidates is the presence of the large upper panel, while on page 17 the selected topology is a mixed full-width-plus-lower-grid arrangement.
+
+### Evidence classification after this pass
+
+| Fixture | Missing geometry in recorded candidates? | Filtering / merge contribution | Route coverage |
+|---|---|---|---|
+| bubble-control 1684348777 | Yes — no candidate has the expected five-panel mixed topology | Yes — RowLocal 5→2 merge destroys its already-wrong partition; selector keeps rejected router candidate over accepted alternatives due 0.90 floor | Candidate families were broadly invoked; generation/representation is the primary gap |
+| custom-order 1684348802 | Yes in the recorded candidate set — only one full-width horizontal edge is present | No count-changing merge; incomplete candidate passes quality gates | Yes — hybrid_topology, three_band, and local_zone are skipped; their potential outputs remain unknown |
+| M7_06 | No apparent gap for the visually accepted five-panel layout | Rescue selects the useful five-region HybridTopology candidate | Relevant candidate families were invoked |
+| bleach-278-17 | No apparent gap for the manually reviewed five-panel layout | RowLocal merge exists but does not determine final result | TopologyContact is invoked and selected |
+| bleach_278_05 / bleach_278_08 / page_20 | No apparent gap for the accepted three-strip interpretation | No problematic final topology change identified | Existing routes produce accepted band candidates |
+
+“Missing geometry” here means absent from the candidates recorded in this run, not proven impossible for the underlying algorithms. Likewise, “no apparent gap” is limited to the visual acceptance criteria already established for those controls.
+
+### Updated conclusion
+
+The evidence does not support a blanket simplification such as removing a detector, disabling all merges, lowering the rescue threshold globally, or running every engine on every page.
+
+The minimal next diagnostic should be fixture-scoped and should answer two questions without changing the chosen result:
+
+1. For a candidate that looks complete by coverage but may be logically incomplete, is there additional internal boundary evidence inside its regions?
+2. When a route skips candidate families, would those families produce genuinely new boundary geometry on that fixture?
+
+For custom-order, this means an isolated diagnostic invocation of the skipped engines, with their outputs recorded as counterfactual candidates only. For bubble-control, it means examining whether a candidate can represent the lower-left partial horizontal split and lower-right tall panel together; changing the selector alone cannot supply absent geometry.
+
+No pixel-level gutter scoring or bubble-cut metric was added here. The harness still evaluates panel candidates only, and screen-fit output splits remain outside this logical-panel comparison.
+
+This section was derived entirely from the existing 20 JSON traces and previously reviewed visual ground truth. No CI, APK build, artifact upload, artifact deletion, or production detector modification was performed.
