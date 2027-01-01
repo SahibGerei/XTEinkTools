@@ -255,7 +255,7 @@ internal object PanelPageTypeRouter {
         }
         fun mergeCandidate(source: String, stage: String, candidateRegions: List<Region>): List<Region> {
             val sink = traceSink ?: return PanelDetectionHorizontalBandMerge.merge(width, height, candidateRegions)
-            val parentId = candidateIdsByList[candidateRegions] ?: recordCandidate(source, candidateRegions)
+            val parentId = candidateIdsByList?.get(candidateRegions) ?: recordCandidate(source, candidateRegions)
             val mergeGroups = mutableListOf<Pair<List<Int>, Region>>()
             val merged = PanelDetectionHorizontalBandMerge.merge(width, height, candidateRegions) { members, output ->
                 val indexes = candidateRegions.indices.filter { index -> members.any { it === candidateRegions[index] } }
