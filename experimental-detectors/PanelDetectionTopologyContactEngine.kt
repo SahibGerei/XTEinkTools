@@ -688,7 +688,7 @@ internal object PanelDetectionTopologyContactEngine {
                 val union = if (accepted) Region(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) else null
                 if (traceSink != null) {
                     eventIndex++
-                    val sourceIds = (lineage!![i] + lineage[j]).sorted()
+                    val sourceIds = (lineage!![i] + lineage!![j]).sorted()
                     val parentsJson = sourceIds.joinToString(",") { "\"" + it + "\"" }
                     val resultId = if (accepted) "merge-" + (mergeIndex + 1) else null
                     val resultIdJson = if (resultId == null) "null" else "\"" + resultId + "\""
@@ -721,8 +721,8 @@ internal object PanelDetectionTopologyContactEngine {
                         mergeIndex++
                         lineage!![i] = lineage[i] + lineage[j]
                         regionIds!![i] = "merge-" + mergeIndex
-                        lineage.removeAt(j)
-                        regionIds.removeAt(j)
+                        lineage!!.removeAt(j)
+                        regionIds!!.removeAt(j)
                     }
                     regions.removeAt(j)
                     changed = true
