@@ -91,6 +91,8 @@ On custom-order fixture `1684348802`, the trace records `REGULAR_GRID`. In that 
 - `hybrid_topology`, `three_band`, and `local_zone` remain lazy and are skipped.
 - The result passes QualityEvaluator, so post-route rescue is not entered.
 
+Additional source detail: `coherentSegments()` is a small Hough pass over sampled image edges. It keeps up to 90 strong accumulator peaks, measures finite support along each line, and the classifier counts long horizontal/vertical segments. This is useful for detecting geometry, but the segment itself is not validated as a panel gutter or frame boundary before it contributes to page type. Long artwork edges can therefore be classifier evidence even when they are not separators. This is a plausible false-classification mechanism, not a proven explanation for this exact fixture because v1.1 did not record the segment list or feature counts.
+
 This makes the classifier a plausible routing blind spot: the presence of one long horizontal and one long vertical segment is enough to select REGULAR_GRID, even if the actual page has a mixed/asymmetric reading layout. The trace v1.1 does not record the classifier feature counts, so we cannot yet say which exact line counts triggered the classification on this fixture.
 
 Do not change the thresholds or force additional engines in production. The next low-cost diagnostic should expose the classifier feature tuple for the existing fixtures and compare it with the known visual topology. This is a trace/test-only observation; it does not require changing detector selection. If obtaining those feature values requires another CI run, defer it until the source-only review and existing fixture evidence are exhausted.
