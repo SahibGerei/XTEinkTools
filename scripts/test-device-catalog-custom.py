@@ -10,7 +10,7 @@ expected_options = [
     "Metalio E Ink 4 · 480 × 800",
     "Metalio E Ink 4 Plus · 684 × 1216",
     "Eegoread A4 · 552 × 768",
-    "Custom resolution",
+    "Пользовательское разрешение",
 ]
 for option in expected_options:
     assert source.count(option) >= 1, f"Missing Android device option: {option}"
