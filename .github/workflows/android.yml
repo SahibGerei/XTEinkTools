@@ -187,7 +187,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: android-router-trace-v1.1
-          path: router-traces/*.json
+          path: |
+            router-traces/*.json
+            router-traces/merge-ablation/*.json
           if-no-files-found: error
           retention-days: 14
 
