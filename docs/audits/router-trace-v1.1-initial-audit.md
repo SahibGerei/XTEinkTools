@@ -128,6 +128,41 @@ Do not start by retuning Hough/classifier thresholds. The current evidence bette
 
 A useful next offline-only analysis is to compare each final candidate against the *other candidates already present in the trace* using geometry-aware boundary coverage: which candidate contains plausible internal separators absent from the final result, and whether those separators are consistent with the visual ground truth. This requires no CI, APK, new artifact, or production change.
 
+## Candidate availability audit — distinguish selection from generation
+
+A second offline pass inspected every candidate's actual region geometry in the existing v1.1 JSON. This separates two failure modes that should not be conflated.
+
+### Bubble-control 1684348777
+
+Expected visual topology: five logical panels (two full-width upper panels, then two stacked lower-left panels and one lower-right tall panel).
+
+Candidates recorded:
+- `full_width_bands`: 3 full-width horizontal bands.
+- `row_local`: 5 regions, but the geometry is wrong: it divides the entire upper half into left/right boxes and the entire lower half into three vertical boxes.
+- `topology_contact`: 3 full-width horizontal bands.
+- `hybrid_topology`: 3 small, isolated boxes, not a complete page partition.
+- `three_band` and `local_zone`: empty.
+
+Conclusion: the trace does **not** contain a correct five-panel candidate. The 0.90 selector floor is a real secondary selection defect, but lowering it cannot recover the expected topology from these recorded alternatives. The primary limitation on this fixture is candidate generation/representation, not just candidate ranking.
+
+### Custom-order 1684348802
+
+Expected visual topology: four logical panels (large right panel, upper-left, middle-left, bottom).
+
+Candidates recorded:
+- `full_width_bands`: empty.
+- `topology_contact`: two full-width bands.
+- `row_local`: empty.
+- `hybrid_topology`, `three_band`, and `local_zone`: skipped by the selected route and therefore absent from the trace.
+
+Conclusion: the trace contains no four-panel candidate and no evidence about what the skipped engines would have produced. Here the primary issue is route coverage/early acceptance: the two-region topology candidate passes quality gates, so rescue does not run. We cannot claim that forcing any particular skipped engine would solve the page without a separate diagnostic comparison.
+
+### Why the distinction matters
+
+- Bubble-control: available alternatives were evaluated, but none represented the expected topology; selection policy compounds the failure.
+- Custom-order: the route did not evaluate several candidate families, and its incomplete candidate passed the current quality gate.
+- Therefore, do not tune the rescue floor as a stand-alone fix, and do not globally force all engines for every page. Both would be premature and risk regressions on known-good fixtures.
+
 ## What this says about complexity
 
 The evidence points to interacting responsibilities, not simply “too many detectors”:
