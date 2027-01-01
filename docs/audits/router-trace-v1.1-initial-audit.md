@@ -45,7 +45,7 @@ The final router returns only two full-width horizontal regions:
 
 Final source is topology_contact. The candidate passes every current hard quality gate with score 0.7998805, so the post-route rescue path is not activated.
 
-This is not a HorizontalBandMerge-caused count reduction: the recorded finalization merge is a no-op (2→2, no merged groups). The failure is earlier in candidate generation/classification or in the quality model's inability to penalize missing internal panel boundaries. The current score rewards coverage and crop readability but does not establish that all logical panel divisions were found.
+This is not a HorizontalBandMerge-caused count reduction: the recorded finalization merge is a no-op (2→2, no merged groups). The trace classifies this page as REGULAR_GRID. In that branch, only full_width_bands, topology_contact, and row_local are invoked; hybrid_topology, three_band, and local_zone remain lazy and are skipped. RowLocal returns no regions, while topology_contact returns the two full-width bands. The failure is therefore consistent with a classification/route-selection blind spot: the branch never explores the other candidate families that might expose the asymmetric internal divisions. The current score then accepts the incomplete topology (coverage 1.0, boundary continuity 0.1975) because it does not establish that all logical panel divisions were found.
 
 ### 3. M7_Bleach_Ch278_17 — useful counterexample
 
@@ -74,6 +74,6 @@ The evidence points to interacting responsibilities, not simply “too many dete
 1. Merge ablation only: on the exact bubble-control fixture, compare current output against the same candidate before HorizontalBandMerge. Do not change any other policy.
 2. Rescue-floor ablation only: compare current 0.90 floor against a diagnostic-only ranking that records which accepted candidate would win without the floor. Do not change production selection.
 3. Boundary completeness diagnostic: report internal high-support separators that fall inside a returned full-width region, without using them to alter the result.
-4. Custom-order page: inspect classifier output and all candidate geometries before considering any threshold changes.
+4. Custom-order page: audit why the classifier chooses REGULAR_GRID and why that route skips hybrid_topology, three_band, and local_zone. Do not force lazy engines from inside the normal trace path; if comparison is needed, use a separate explicitly diagnostic harness.
 
 All experiments must remain diagnostic and fixture-scoped until visual overlays and control-page outcomes are reviewed. Bubble detection/cut rate is not evaluated by this panel-only harness.
