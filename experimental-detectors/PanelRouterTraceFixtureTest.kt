@@ -6,6 +6,8 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 class PanelRouterTraceFixtureTest {
     @Test fun writesRealFixtureTracesForLtrAndRtl() {
@@ -40,7 +42,7 @@ class PanelRouterTraceFixtureTest {
             assertTrue("fixture RGBA payload has an invalid size: " + source,
                 bytes.size.toLong() == 8L + width.toLong() * height.toLong() * 4L)
 
-            val pixels = IntArray(width * height) { index ->
+            val sourcePixels = IntArray(width * height) { index ->
                 val offset = 8 + index * 4
                 val red = bytes[offset].toInt() and 0xff
                 val green = bytes[offset + 1].toInt() and 0xff
@@ -49,22 +51,28 @@ class PanelRouterTraceFixtureTest {
                 (alpha shl 24) or (red shl 16) or (green shl 8) or blue
             }
 
+            // Match MainActivity.detectPanels sample bounds before invoking the router.
+            val sampleWidth = minOf(width, 900)
+            val sampleHeight = minOf(height, 1600)
+            val pixels = if (sampleWidth == width && sampleHeight == height) sourcePixels
+                else scaleBilinear(sourcePixels, width, height, sampleWidth, sampleHeight)
+
             for (rtl in listOf(false, true)) {
                 val direction = if (rtl) "RTL" else "LTR"
                 val recorder = PanelRouterTraceRecorder(
                     runId = "A-" + fixtureId + "-" + direction,
                     fixtureId = fixtureId,
                     variant = "A",
-                    runtimePath = "android-ci-router-direct-fixture-harness",
+                    runtimePath = "android-mainactivity-sample-size-router-harness",
                     readingDirection = direction,
-                    width = width,
-                    height = height
+                    width = sampleWidth,
+                    height = sampleHeight
                 )
-                val result = PanelPageTypeRouter.detect(width, height, pixels, rtl, recorder)
+                val result = PanelPageTypeRouter.detect(sampleWidth, sampleHeight, pixels, rtl, recorder)
                 assertTrue("router returned no regions for " + fixtureId, result.regions.isNotEmpty())
                 result.regions.forEach { region ->
                     assertTrue(region.left >= 0 && region.top >= 0)
-                    assertTrue(region.right <= width && region.bottom <= height)
+                    assertTrue(region.right <= sampleWidth && region.bottom <= sampleHeight)
                     assertTrue(region.right > region.left && region.bottom > region.top)
                 }
 
@@ -74,4 +82,52 @@ class PanelRouterTraceFixtureTest {
             }
         }
     }
+    private fun scaleBilinear(
+        source: IntArray,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        targetWidth: Int,
+        targetHeight: Int
+    ): IntArray {
+        val output = IntArray(targetWidth * targetHeight)
+        val scaleX = sourceWidth.toDouble() / targetWidth
+        val scaleY = sourceHeight.toDouble() / targetHeight
+
+        for (y in 0 until targetHeight) {
+            val sy = (y + 0.5) * scaleY - 0.5
+            val yFloor = floor(sy).toInt()
+            val y0 = yFloor.coerceIn(0, sourceHeight - 1)
+            val y1 = (yFloor + 1).coerceIn(0, sourceHeight - 1)
+            val fy = (sy - yFloor).coerceIn(0.0, 1.0)
+
+            for (x in 0 until targetWidth) {
+                val sx = (x + 0.5) * scaleX - 0.5
+                val xFloor = floor(sx).toInt()
+                val x0 = xFloor.coerceIn(0, sourceWidth - 1)
+                val x1 = (xFloor + 1).coerceIn(0, sourceWidth - 1)
+                val fx = (sx - xFloor).coerceIn(0.0, 1.0)
+
+                val c00 = source[y0 * sourceWidth + x0]
+                val c10 = source[y0 * sourceWidth + x1]
+                val c01 = source[y1 * sourceWidth + x0]
+                val c11 = source[y1 * sourceWidth + x1]
+
+                fun channel(shift: Int): Int {
+                    val a = ((c00 ushr shift) and 0xff).toDouble()
+                    val b = ((c10 ushr shift) and 0xff).toDouble()
+                    val c = ((c01 ushr shift) and 0xff).toDouble()
+                    val d = ((c11 ushr shift) and 0xff).toDouble()
+                    val top = a * (1.0 - fx) + b * fx
+                    val bottom = c * (1.0 - fx) + d * fx
+                    return (top * (1.0 - fy) + bottom * fy).roundToInt().coerceIn(0, 255)
+                }
+
+                output[y * targetWidth + x] =
+                    (channel(24) shl 24) or (channel(16) shl 16) or
+                    (channel(8) shl 8) or channel(0)
+            }
+        }
+        return output
+    }
+
 }
