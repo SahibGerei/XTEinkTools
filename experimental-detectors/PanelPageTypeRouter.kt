@@ -362,9 +362,9 @@ internal object PanelPageTypeRouter {
         // only nominate a candidate; merging, coverage rejection, and fallback happen
         // once here, in the same order as before this refactor.
         fun finalizeSelection(initialRegions: List<Region>, initialDetector: String): Result {
-            val initialParentId = candidateIdsByList?.get(initialRegions)
-            recordCandidate("router_initial_" + initialDetector, initialRegions,
-                initialParentId?.let { listOf(it) } ?: emptyList())
+            if (candidateIdsByList?.get(initialRegions) == null) {
+                recordCandidate("router_initial_" + initialDetector, initialRegions)
+            }
             var regions = initialRegions
             var detector = initialDetector
             // Preserve the manually reviewed five-panel topology baseline (page 17).
