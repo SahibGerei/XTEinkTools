@@ -198,6 +198,7 @@ jobs:
             router-traces/merge-ablation/*.json
             router-traces/counterfactual/*.json
             router-traces/topology-contact/*.json
+            router-traces/topology-contact/masks/*.png
           if-no-files-found: error
           retention-days: 14
 
