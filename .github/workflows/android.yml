@@ -221,15 +221,15 @@ jobs:
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
             release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha-unsigned.apk
 
-      - if: github.event_name != 'pull_request'
       - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request'
         with:
           name: Xteink-CBZ-CBR-converter-0.2.1-alpha-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
-      - if: github.event_name != 'pull_request'
       - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request'
         with:
           name: XTEinkTools-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
