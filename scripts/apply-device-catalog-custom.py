@@ -25,6 +25,7 @@ replace_once(
     '    SideEffect {\n'
     '        val profile = when (device) {\n'
     '            "x3" -> 528 to 792\n'
+    '            "x4", "x4pro" -> 480 to 800\n'
     '            "x4-ultra" -> 688 to 1144\n'
     '            "boox-picco", "metalio-eink-4" -> 480 to 800\n'
     '            "metalio-eink-4-plus" -> 684 to 1216\n'
