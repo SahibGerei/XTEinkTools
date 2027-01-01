@@ -4,7 +4,7 @@ import { CUSTOM_DEVICE_ID, DEVICE_PROFILE_GROUPS, DEVICE_PROFILES } from '../src
 describe('Micro eReader device catalogue', () => {
   test('contains only the Banana Micro eReader group and its seven presets', () => {
     expect(DEVICE_PROFILE_GROUPS.map((group) => group.label)).toEqual(['Micro eReader']);
-    expect(DEVICE_PROFILE_GROUPS[0].profiles).toHaveLength(7);
+    expect(DEVICE_PROFILE_GROUPS[0]!.profiles).toHaveLength(7);
   });
 
   test('has unique ids and valid dimensions for every profile', () => {
@@ -13,7 +13,7 @@ describe('Micro eReader device catalogue', () => {
     for (const profile of profiles) {
       expect(profile.width).toBeGreaterThan(0);
       expect(profile.height).toBeGreaterThan(0);
-      expect(profile.diagonal).toBeGreaterThan(0);
+      expect(profile.diagonal ?? 0).toBeGreaterThan(0);
     }
   });
 
