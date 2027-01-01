@@ -190,6 +190,7 @@ jobs:
           path: |
             router-traces/*.json
             router-traces/merge-ablation/*.json
+            router-traces/counterfactual/*.json
           if-no-files-found: error
           retention-days: 14
 
