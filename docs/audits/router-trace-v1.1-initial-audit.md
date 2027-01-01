@@ -1,0 +1,79 @@
+# Initial visual audit — Android PanelPageTypeRouter trace v1.1
+
+Run: 53136944523
+Branch: diagnostics/router-trace-v1.1
+Scope: diagnostic-only; no detector changes.
+
+## Confirmed findings
+
+### 1. 1684348777_0.99696600.webp — merge and rescue dead zone
+
+Visual inspection of the original page shows five logical panels:
+1. top full-width panel;
+2. middle full-width panel;
+3. lower-left upper panel;
+4. lower-left lower panel;
+5. lower-right tall panel.
+
+The final router result is two full-width regions:
+- candidate-0005: (0,0)-(900,707) and (0,707)-(900,1600);
+- final source: row_local_topology_refinement_horizontal_band_merge.
+
+The RowLocal candidate initially has five regions, but its partition is already geometrically wrong: it divides the upper half vertically into two and the lower half vertically into three. HorizontalBandMerge then collapses those five regions into two full-width bands. The same 5→2 merge is invoked at asymmetric_preselection and again at finalize_selection.
+
+The alternative topology_contact candidate has three full-width horizontal bands. It is not the correct five-panel topology either, but it is a distinct alternative and scores higher.
+
+Quality/rescue trace:
+- final two-region router candidate: score 0.760628, rejected because boundary_continuity = 0.0 is below 0.12;
+- three-region topology-contact candidate: score 0.8183589, passes all hard gates;
+- selector policy requires a rejected router's challenger to reach minimumQualityForRescue = 0.90;
+- because 0.8183589 < 0.90, shouldKeepRouter retains the already-rejected two-region router.
+
+This is a confirmed selector dead zone on this fixture: a rejected router result is retained despite an accepted alternative, because the rescue floor is higher than that alternative's score. It does not prove that the three-region alternative is correct; visual ground truth is five panels.
+
+### 2. 1684348802_0.85221900.webp — accepted but incomplete topology
+
+The original page's expected reading sequence is four panels:
+1. large right panel;
+2. upper-left panel;
+3. middle-left panel;
+4. bottom panel.
+
+The final router returns only two full-width horizontal regions:
+- (0,0)-(900,1256);
+- (0,1256)-(900,1600).
+
+Final source is topology_contact. The candidate passes every current hard quality gate with score 0.7998805, so the post-route rescue path is not activated.
+
+This is not a HorizontalBandMerge-caused count reduction: the recorded finalization merge is a no-op (2→2, no merged groups). The failure is earlier in candidate generation/classification or in the quality model's inability to penalize missing internal panel boundaries. The current score rewards coverage and crop readability but does not establish that all logical panel divisions were found.
+
+### 3. M7_Bleach_Ch278_17 — useful counterexample
+
+RowLocal proposes three regions and HorizontalBandMerge reduces them to two. However, the final selected result comes from topology_contact and contains five regions.
+
+Therefore, the mere presence of a 3→2 merge event is not enough to call the final page wrong or to remove merging globally. We must trace the selected candidate and compare its geometry to the page.
+
+## Other fixture observations
+
+- bleach_278_05, bleach_278_08, and page_20: three final logical regions each; no count-changing merge in the final result.
+- M7_Bleach_Ch278_06: five final regions, from high_quality_rescue_hybrid_topology.
+- corrected M7_Bleach_Ch278_12: two final full-width bands. This remains a known visual-review target because its current result was previously considered imperfect.
+- 1493356440_0.27364200.webp: three equal-height screen-ratio bands. It meets the relaxed three-strip count criterion, but it is a fallback result, not a geometry-confirmed panel segmentation.
+
+## What this says about complexity
+
+The evidence points to interacting responsibilities, not simply “too many detectors”:
+1. RowLocal can generate a candidate with the expected count but incorrect partition geometry.
+2. HorizontalBandMerge can collapse that candidate into a much coarser topology.
+3. QualityEvaluator may reject the coarse result but still accept incomplete alternatives.
+4. CandidateSelector's 0.90 rescue floor can prevent switching to a better-scoring accepted candidate.
+5. The current quality score can accept an incomplete topology when page coverage and crop geometry look superficially valid.
+
+## Next controlled experiments (not implemented)
+
+1. Merge ablation only: on the exact bubble-control fixture, compare current output against the same candidate before HorizontalBandMerge. Do not change any other policy.
+2. Rescue-floor ablation only: compare current 0.90 floor against a diagnostic-only ranking that records which accepted candidate would win without the floor. Do not change production selection.
+3. Boundary completeness diagnostic: report internal high-support separators that fall inside a returned full-width region, without using them to alter the result.
+4. Custom-order page: inspect classifier output and all candidate geometries before considering any threshold changes.
+
+All experiments must remain diagnostic and fixture-scoped until visual overlays and control-page outcomes are reviewed. Bubble detection/cut rate is not evaluated by this panel-only harness.
