@@ -152,10 +152,10 @@ jobs:
           from pathlib import Path
           path = Path("app/build.gradle.kts")
           source = path.read_text()
-          source = source.replace("versionCode = 1", "versionCode = 4")
-          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.1-alpha"')
-          if 'versionName = "0.2.1-alpha"' not in source:
-              raise SystemExit("Failed to set app version to 0.2.1-alpha")
+          source = source.replace("versionCode = 1", "versionCode = 5")
+          source = source.replace('versionName = "0.1.0-alpha"', 'versionName = "0.2.2-alpha"')
+          if 'versionName = "0.2.2-alpha"' not in source:
+              raise SystemExit("Failed to set app version to 0.2.2-alpha")
           path.write_text(source)
           PY
 
@@ -216,15 +216,15 @@ jobs:
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
           cp app/build/outputs/apk/release/app-release.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.2-alpha.apk
           # Keep the unsigned variant for build verification; it cannot be installed directly.
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.2-alpha-unsigned.apk
 
       - uses: actions/upload-artifact@v6
         if: github.event_name != 'pull_request'
         with:
-          name: Xteink-CBZ-CBR-converter-0.2.1-alpha-apks
+          name: Xteink-CBZ-CBR-converter-0.2.2-alpha-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
@@ -239,14 +239,19 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.2.1-alpha
-          name: Xteink CBZ & CBR converter v0.2.1-alpha
+          tag_name: v0.2.2-alpha
+          name: Xteink CBZ & CBR converter v0.2.2-alpha
           prerelease: true
           generate_release_notes: true
           body: |
-            ## Xteink CBZ & CBR converter 0.2.1-alpha
+            ## Xteink CBZ & CBR converter 0.2.2-alpha
 
             This cross-platform update brings the three comic workflows into focus across Android, Windows desktop and Web.
+
+            **Device profiles and output size**
+            - Added Micro eReader profiles: Xteink X3, X4, X4 Pro, X4 Ultra, Boox Picco, Metalio E Ink 4, Metalio E Ink 4 Plus and Eegoread A4.
+            - Added Custom output dimensions (200–5000 px), with settings retained between launches.
+            - Non-Xteink profiles set output dimensions only; they do not guarantee XTC/XTCH compatibility with those devices.
 
             **Three core workflows**
             1. **Standard conversion:** convert CBZ/CBR comic archives to XTC/XTCH.
@@ -267,7 +272,7 @@ jobs:
 
             **Installation:** Download the signed APK below. The unsigned APK is included for build verification only and cannot be installed directly.
           files: |
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha.apk
-            release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha-unsigned.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.2-alpha.apk
+            release-artifact/Xteink-CBZ-CBR-converter-0.2.2-alpha-unsigned.apk
           fail_on_unmatched_files: true
           overwrite_files: true
