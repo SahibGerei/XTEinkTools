@@ -27,6 +27,8 @@ The Electron application uses native archive extraction for CBZ/ZIP and CBR/RAR 
 
 ### Web
 
+**[Open the Web version](https://sahibgerei.github.io/XTEINKTools/)** — no installation required.
+
 The browser application supports CBZ/ZIP and CBR/RAR archives using local WebAssembly extraction. Files remain in the browser. Multi-volume and password-protected RAR archives are not supported. Direct capture of arbitrary external HTTPS pages remains subject to browser CORS restrictions.
 
 ## Device compatibility
