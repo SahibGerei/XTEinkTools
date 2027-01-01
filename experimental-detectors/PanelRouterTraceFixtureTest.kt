@@ -38,7 +38,7 @@ class PanelRouterTraceFixtureTest {
             val height = header.int
             assertTrue("invalid fixture dimensions: " + source, width > 0 && height > 0)
             assertTrue("fixture RGBA payload has an invalid size: " + source,
-                bytes.size == 8L + width.toLong() * height.toLong() * 4L)
+                bytes.size.toLong() == 8L + width.toLong() * height.toLong() * 4L)
 
             val pixels = IntArray(width * height) { index ->
                 val offset = 8 + index * 4
