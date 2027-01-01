@@ -279,10 +279,7 @@ internal object PanelDetectionTopologyContactEngine {
                 !overlap -> "vertical_overlap_below_0.45"
                 else -> "none"
             }
-            "{\\"index\\":" + index + ",\\"region_count\\":" + row.size +
-                ",\\"height_ratio\\":" + ratio + ",\\"vertical_overlap\\":" + overlap +
-                ",\\"accepted\\":" + acceptedRow + ",\\"rejection\\":\\""+ reason +
-                "\\",\\"regions\\":" + regionsJson(row) + "}"
+            """{"index":$index,"region_count":${row.size},"height_ratio":$ratio,"vertical_overlap":$overlap,"accepted":$acceptedRow,"rejection":"$reason","regions":""" + regionsJson(row) + "}"
         }.joinToString(",") + "]")
         return accepted.flatten() to accepted.size
     }
