@@ -21,7 +21,7 @@ export function AppSettingsView({
   onCustomWidthChange, onCustomHeightChange,
   language, onLanguageChange, themeMode, onThemeModeChange,
 }: AppSettingsViewProps) {
-  const validDimension = (value: string) => /^\\d+$/.test(value) && Number(value) >= 200 && Number(value) <= 5000;
+  const validDimension = (value: string) => /^\d+$/.test(value) && Number(value) >= 200 && Number(value) <= 5000;
   const profile = device === CUSTOM_DEVICE_ID
     ? { label: tr('Пользовательское разрешение', language), width: validDimension(customWidth) ? Number(customWidth) : 480, height: validDimension(customHeight) ? Number(customHeight) : 800 }
     : DEVICE_PROFILES[device] ?? DEVICE_PROFILES.x4;
