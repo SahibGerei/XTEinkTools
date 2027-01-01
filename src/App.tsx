@@ -114,8 +114,8 @@ export function App() {
     const saved = readPref<DeviceId>('xteink_device', 'x4');
     return saved === CUSTOM_DEVICE_ID || DEVICE_PROFILES[saved] ? saved : 'x4';
   });
-  const [customWidth, setCustomWidth] = useState<number>(() => Math.min(5000, Math.max(200, Math.round(Number(readPref('xteink_custom_width', '480')) || 480))));
-  const [customHeight, setCustomHeight] = useState<number>(() => Math.min(5000, Math.max(200, Math.round(Number(readPref('xteink_custom_height', '800')) || 800))));
+  const [customWidth, setCustomWidth] = useState<string>(() => { const n = Number(readPref('xteink_custom_width', '480')); return Number.isInteger(n) && n >= 200 && n <= 5000 ? String(n) : '480'; });
+  const [customHeight, setCustomHeight] = useState<string>(() => { const n = Number(readPref('xteink_custom_height', '800')); return Number.isInteger(n) && n >= 200 && n <= 5000 ? String(n) : '800'; });
   const [language, setLanguage] = useState<AppLanguage>(() =>
     readPref<AppLanguage>('xteink_language', detectInitialLanguage())
   );
@@ -195,7 +195,7 @@ export function App() {
   const batchFolderInputRef = useRef<HTMLInputElement>(null);
 
   const profile = device === CUSTOM_DEVICE_ID
-    ? { id: CUSTOM_DEVICE_ID, label: 'Custom', width: customWidth, height: customHeight }
+    ? { id: CUSTOM_DEVICE_ID, label: 'Custom', width: Number.isInteger(Number(customWidth)) && Number(customWidth) >= 200 && Number(customWidth) <= 5000 ? Number(customWidth) : 480, height: Number.isInteger(Number(customHeight)) && Number(customHeight) >= 200 && Number(customHeight) <= 5000 ? Number(customHeight) : 800 }
     : DEVICE_PROFILES[device] ?? DEVICE_PROFILES.x4;
   const outW = profile.width;
   const outH = profile.height;
@@ -204,8 +204,8 @@ export function App() {
   useEffect(() => {
     writePref('xteink_device', device);
   }, [device]);
-  useEffect(() => { writePref('xteink_custom_width', String(customWidth)); }, [customWidth]);
-  useEffect(() => { writePref('xteink_custom_height', String(customHeight)); }, [customHeight]);
+  useEffect(() => { writePref('xteink_custom_width', customWidth); }, [customWidth]);
+  useEffect(() => { writePref('xteink_custom_height', customHeight); }, [customHeight]);
   useEffect(() => {
     writePref('xteink_language', language);
   }, [language]);
