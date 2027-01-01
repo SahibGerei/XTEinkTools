@@ -5,6 +5,12 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      diagnostics_only:
+        description: "Run panel diagnostics only; skip ONNX and APK/release steps"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -195,6 +201,7 @@ jobs:
           retention-days: 14
 
       - name: Download offline ONNX bubble detector model
+        if: ${{ inputs.diagnostics_only != true }}
         run: |
           mkdir -p app/src/main/assets/models
           cat model-parts/detector-v4-s_int8.onnx.part-* > app/src/main/assets/models/detector-v4-s_int8.onnx
@@ -202,12 +209,15 @@ jobs:
           test "$(git hash-object app/src/main/assets/models/detector-v4-s_int8.onnx)" = "a5a20c89732a476fb0d140e836e4e9694dd40d9f"
 
       - name: Install Android ONNX bubble detector
+        if: ${{ inputs.diagnostics_only != true }}
         run: python3 scripts/apply-onnx-bubble-detection.py
 
       - name: Test Android ONNX detector
+        if: ${{ inputs.diagnostics_only != true }}
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Set release version
+        if: ${{ inputs.diagnostics_only != true }}
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -221,6 +231,7 @@ jobs:
           PY
 
       - name: Upload restored source for maintenance
+        if: ${{ inputs.diagnostics_only != true }}
         uses: actions/upload-artifact@v6
         with:
           name: XTEinkTools-source-snapshot
@@ -232,12 +243,15 @@ jobs:
             gradle.properties
 
       - name: Build debug APK
+        if: ${{ inputs.diagnostics_only != true }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build release variant APK
+        if: ${{ inputs.diagnostics_only != true }}
         run: gradle --no-daemon :app:assembleRelease
 
       - name: Sign release APK with project keystore
+        if: ${{ inputs.diagnostics_only != true }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -268,6 +282,7 @@ jobs:
           rm -f "$KEYSTORE" "$ALIGNED"
 
       - name: Prepare release artifacts
+        if: ${{ inputs.diagnostics_only != true }}
         run: |
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
@@ -278,19 +293,21 @@ jobs:
             release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha-unsigned.apk
 
       - uses: actions/upload-artifact@v6
+        if: ${{ inputs.diagnostics_only != true }}
         with:
           name: Xteink-CBZ-CBR-converter-0.2.1-alpha-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v6
+        if: ${{ inputs.diagnostics_only != true }}
         with:
           name: XTEinkTools-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')
+        if: ${{ inputs.diagnostics_only != true && github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:') }}
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v0.2.1-alpha
