@@ -325,19 +325,62 @@ internal object PanelDetectionTopologyContactEngine {
      * Passive barrier telemetry for credible connected components.
      * Coordinates use the normalized detector canvas. Results never feed selection.
      */
-    private fun boundaryDiagnosticsJson(regions: List<Region>, barriers: BooleanArray, w: Int, h: Int): String {
-        fun has(horizontal: Boolean, fixed: Int, p: Int): Boolean {
-            for (offset in -2..2) {
-                val x = if (horizontal) p else fixed + offset
-                val y = if (horizontal) fixed + offset else p
+    private fun boundaryDiagnosticsJson(
+        regions: List<Region>,
+        barriers: BooleanArray,
+        w: Int,
+        h: Int
+    ): String {
+        val tolerance = 2 // Two 2x2 morphology passes can shift a barrier edge by at most about two pixels.
+        fun q(value: String): String =
+            "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        fun has(horizontal: Boolean, coord: Int, p: Int): Boolean {
+            for (offset in -tolerance..tolerance) {
+                val x = if (horizontal) p else coord + offset
+                val y = if (horizontal) coord + offset else p
                 if (x in 0 until w && y in 0 until h && barriers[y * w + x]) return true
             }
             return false
         }
-        data class Ext(val start: Int, val end: Int, val hits: Int)
-        fun ext(r: Region, side: String, direction: Int): Ext {
+        data class Run(val coord: Int, val start: Int, val end: Int)
+        data class Extension(val start: Int, val end: Int, val hits: Int)
+
+        fun horizontalRuns(r: Region): List<Run> {
+            val out = mutableListOf<Run>()
+            val minLength = max(12, (r.width * 0.15f).toInt())
+            for (y in r.top + 3 until r.bottom - 3) {
+                var x = r.left + 3
+                while (x < r.right - 3) {
+                    if (!barriers[y * w + x]) { x++; continue }
+                    val begin = x
+                    while (x < r.right - 3 && barriers[y * w + x]) x++
+                    if (x - begin >= minLength) out += Run(y, begin, x)
+                }
+            }
+            return out
+        }
+        fun verticalRuns(r: Region): List<Run> {
+            val out = mutableListOf<Run>()
+            val minLength = max(12, (r.height * 0.15f).toInt())
+            for (x in r.left + 3 until r.right - 3) {
+                var y = r.top + 3
+                while (y < r.bottom - 3) {
+                    if (!barriers[y * w + x]) { y++; continue }
+                    val begin = y
+                    while (y < r.bottom - 3 && barriers[y * w + x]) y++
+                    if (y - begin >= minLength) out += Run(x, begin, y)
+                }
+            }
+            return out
+        }
+        fun extension(r: Region, side: String, direction: Int): Extension {
             val horizontal = side == "top" || side == "bottom"
-            val fixed = when (side) { "top" -> r.top; "bottom" -> r.bottom - 1; "left" -> r.left; else -> r.right - 1 }
+            val coord = when (side) {
+                "top" -> r.top
+                "bottom" -> r.bottom - 1
+                "left" -> r.left
+                else -> r.right - 1
+            }
             val edge = when (side) {
                 "top", "bottom" -> if (direction < 0) r.left else r.right - 1
                 else -> if (direction < 0) r.top else r.bottom - 1
@@ -350,7 +393,7 @@ internal object PanelDetectionTopologyContactEngine {
             var scanned = 0
             val limit = if (horizontal) w else h
             while (p in 0 until limit && scanned < 240 && misses < 3) {
-                if (has(horizontal, fixed, p)) {
+                if (has(horizontal, coord, p)) {
                     hits++
                     misses = 0
                     lo = min(lo, p)
@@ -359,95 +402,150 @@ internal object PanelDetectionTopologyContactEngine {
                 p += direction
                 scanned++
             }
-            return if (hits == 0) Ext(0, -1, 0) else Ext(lo, hi + 1, hits)
+            return if (hits == 0) Extension(0, -1, 0) else Extension(lo, hi + 1, hits)
         }
-        fun contact(r: Region, side: String): Int {
+        fun sideContact(r: Region, side: String): Int {
             val horizontal = side == "top" || side == "bottom"
-            val fixed = when (side) { "top" -> r.top; "bottom" -> r.bottom - 1; "left" -> r.left; else -> r.right - 1 }
+            val coord = when (side) {
+                "top" -> r.top
+                "bottom" -> r.bottom - 1
+                "left" -> r.left
+                else -> r.right - 1
+            }
             val from = if (horizontal) r.left else r.top
             val to = if (horizontal) r.right else r.bottom
             var count = 0
-            for (p in from until to) if (has(horizontal, fixed, p)) count++
+            for (p in from until to) if (has(horizontal, coord, p)) count++
             return count
         }
-        fun internalHits(r: Region): String {
-            val out = mutableListOf<String>()
-            val minH = max(12, (r.width * 0.15f).toInt())
-            val minV = max(12, (r.height * 0.15f).toInt())
-            for (y in r.top + 3 until r.bottom - 3) {
-                var x = r.left + 3
-                while (x < r.right - 3) {
-                    if (!barriers[y * w + x]) { x++; continue }
-                    val start = x
-                    while (x < r.right - 3 && barriers[y * w + x]) x++
-                    if (x - start >= minH && out.size < 64)
-                        out += "{\"orientation\":\"horizontal\",\"coord\":" + y + ",\"span\":[" + start + "," + x + "],\"source\":\"post_morphology_barrier_mask\"}"
-                }
-            }
-            for (x in r.left + 3 until r.right - 3) {
-                var y = r.top + 3
-                while (y < r.bottom - 3) {
-                    if (!barriers[y * w + x]) { y++; continue }
-                    val start = y
-                    while (y < r.bottom - 3 && barriers[y * w + x]) y++
-                    if (y - start >= minV && out.size < 64)
-                        out += "{\"orientation\":\"vertical\",\"coord\":" + x + ",\"span\":[" + start + "," + y + "],\"source\":\"post_morphology_barrier_mask\"}"
-                }
-            }
-            return "[" + out.joinToString(",") + "]"
-        }
         fun extensionJson(r: Region, side: String, direction: Int, index: Int): String {
-            val e = ext(r, side, direction)
+            val e = extension(r, side, direction)
             if (e.hits == 0) return "{\"span\":null,\"length_px\":0,\"to_regions\":[]}"
             val horizontal = side == "top" || side == "bottom"
-            val fixed = when (side) { "top" -> r.top; "bottom" -> r.bottom - 1; "left" -> r.left; else -> r.right - 1 }
+            val coord = when (side) {
+                "top" -> r.top
+                "bottom" -> r.bottom - 1
+                "left" -> r.left
+                else -> r.right - 1
+            }
             val targets = regions.mapIndexedNotNull { j, other ->
                 if (j == index) null else {
-                    val intersects = if (horizontal)
-                        fixed >= other.top - 2 && fixed < other.bottom + 2 && e.end > other.left && e.start < other.right
-                    else
-                        fixed >= other.left - 2 && fixed < other.right + 2 && e.end > other.top && e.start < other.bottom
-                    if (intersects) "\"region-" + (j + 1) + "\"" else null
+                    val intersects = if (horizontal) {
+                        coord >= other.top - tolerance && coord < other.bottom + tolerance &&
+                            e.end > other.left && e.start < other.right
+                    } else {
+                        coord >= other.left - tolerance && coord < other.right + tolerance &&
+                            e.end > other.top && e.start < other.bottom
+                    }
+                    if (intersects) q("region-" + (j + 1)) else null
                 }
             }
             return "{\"span\":[" + e.start + "," + e.end + "],\"length_px\":" + e.hits +
                 ",\"to_regions\":[" + targets.joinToString(",") + "]}"
         }
+        fun edgeHits(y: Int, x0: Int, x1: Int): Int {
+            var count = 0
+            for (x in x0 until x1) if (has(true, y, x)) count++
+            return count
+        }
+        fun alignmentJson(r: Region, index: Int): String {
+            val matches = mutableListOf<String>()
+            for ((j, other) in regions.withIndex()) {
+                if (j == index) continue
+                val x0 = max(r.left, other.left)
+                val x1 = min(r.right, other.right)
+                if (x1 <= x0) continue
+                val overlap = x1 - x0
+                val aArea = max(1L, r.width.toLong() * r.height)
+                val bArea = max(1L, other.width.toLong() * other.height)
+                val intersectionH = max(0, min(r.bottom, other.bottom) - max(r.top, other.top))
+                val intersectionArea = overlap.toLong() * intersectionH
+                for (aSide in listOf("top", "bottom")) {
+                    val aCoord = if (aSide == "top") r.top else r.bottom - 1
+                    for (bSide in listOf("top", "bottom")) {
+                        val bCoord = if (bSide == "top") other.top else other.bottom - 1
+                        val delta = kotlin.math.abs(aCoord - bCoord)
+                        val hitsA = edgeHits(aCoord, x0, x1)
+                        val hitsB = edgeHits(bCoord, x0, x1)
+                        matches += "{\"neighbor_region_id\":" + q("region-" + (j + 1)) +
+                            ",\"region_side\":" + q(aSide) + ",\"neighbor_side\":" + q(bSide) +
+                            ",\"region_coord\":" + aCoord + ",\"neighbor_coord\":" + bCoord +
+                            ",\"coord_delta_px\":" + delta + ",\"tolerance_px\":" + tolerance +
+                            ",\"within_tolerance\":" + (delta <= tolerance) +
+                            ",\"overlap_span\":[" + x0 + "," + x1 + "],\"x_overlap_px\":" + overlap +
+                            ",\"barrier_hits_at_region_edge\":" + hitsA +
+                            ",\"barrier_support_at_region_edge\":" + (hitsA.toDouble() / overlap) +
+                            ",\"barrier_hits_at_neighbor_edge\":" + hitsB +
+                            ",\"barrier_support_at_neighbor_edge\":" + (hitsB.toDouble() / overlap) +
+                            ",\"bbox_intersection_area_px\":" + intersectionArea +
+                            ",\"cover_of_candidate\":" + (intersectionArea.toDouble() / aArea) +
+                            ",\"cover_of_neighbor\":" + (intersectionArea.toDouble() / bArea) +
+                            ",\"bbox_iou\":" + (intersectionArea.toDouble() / (aArea + bArea - intersectionArea)) + "}"
+                    }
+                }
+            }
+            return "[" + matches.joinToString(",") + "]"
+        }
+
         val rows = regions.mapIndexed { i, r ->
+            val horizontal = horizontalRuns(r)
+            val vertical = verticalRuns(r)
+            val inner = (horizontal.map {
+                "{\"orientation\":\"horizontal\",\"coord\":" + it.coord +
+                    ",\"span\":[" + it.start + "," + it.end + "],\"source\":\"post_morphology_barrier_mask\"}"
+            } + vertical.map {
+                "{\"orientation\":\"vertical\",\"coord\":" + it.coord +
+                    ",\"span\":[" + it.start + "," + it.end + "],\"source\":\"post_morphology_barrier_mask\"}"
+            }).joinToString(",")
             val sides = listOf("top", "bottom", "left", "right").joinToString(",") { side ->
-                val c = contact(r, side)
-                val a = ext(r, side, -1).hits
-                val b = ext(r, side, 1).hits
-                val ratio = if (c + a + b == 0) 0.0 else (a + b).toDouble() / (c + a + b)
-                "\"" + side + "\":{\"barrier_contact_length_px\":" + c +
-                    ",\"barrier_continuation_ratio\":" + ratio +
-                    ",\"extensions\":{\"negative\":" + extensionJson(r, side, -1, i) +
-                    ",\"positive\":" + extensionJson(r, side, 1, i) +
-                    "},\"inner_barrier_hits\":" + internalHits(r) + "}"
+                val contact = sideContact(r, side)
+                val negative = extension(r, side, -1)
+                val positive = extension(r, side, 1)
+                val continuation = if (contact + negative.hits + positive.hits == 0) 0.0
+                    else (negative.hits + positive.hits).toDouble() /
+                        (contact + negative.hits + positive.hits)
+                val negativeName = if (side == "top" || side == "bottom") "left" else "top"
+                val positiveName = if (side == "top" || side == "bottom") "right" else "bottom"
+                "\"" + side + "\":{\"barrier_contact_length_px\":" + contact +
+                    ",\"barrier_continuation_ratio\":" + continuation +
+                    ",\"extensions\":{" + q(negativeName) + ":" + extensionJson(r, side, -1, i) +
+                    "," + q(positiveName) + ":" + extensionJson(r, side, 1, i) + "}}"
             }
             val overlaps = regions.mapIndexedNotNull { j, other ->
                 if (i == j) null else {
                     val iw = max(0, min(r.right, other.right) - max(r.left, other.left))
                     val ih = max(0, min(r.bottom, other.bottom) - max(r.top, other.top))
-                    if (iw > 0 && ih > 0) "\"region-" + (j + 1) + "\"" else null
+                    if (iw <= 0 || ih <= 0) null else {
+                        val intersection = iw.toLong() * ih
+                        val ownArea = max(1L, r.width.toLong() * r.height)
+                        val otherArea = max(1L, other.width.toLong() * other.height)
+                        "{\"region_id\":" + q("region-" + (j + 1)) +
+                            ",\"intersection_area_px\":" + intersection +
+                            ",\"cover_of_candidate\":" + (intersection.toDouble() / ownArea) +
+                            ",\"cover_of_accepted\":" + (intersection.toDouble() / otherArea) +
+                            ",\"iou\":" + (intersection.toDouble() /
+                                (ownArea + otherArea - intersection)) + "}"
+                    }
                 }
             }
-            val cutInside = (r.top + 3 until r.bottom - 3).any { y ->
-                (r.left + 3 until r.right - 3).count { x -> barriers[y * w + x] } >= r.width * 0.70
-            } || (r.left + 3 until r.right - 3).any { x ->
-                (r.top + 3 until r.bottom - 3).count { y -> barriers[y * w + x] } >= r.height * 0.70
-            }
-            "{\"region_id\":\"region-" + (i + 1) + "\",\"pre_merge_bbox\":[" +
-                r.left + "," + r.top + "," + r.right + "," + r.bottom +
-                "],\"source_region_ids\":[\"region-" + (i + 1) + "\"],\"merged_from\":[]," +
-                "\"diagnostic_only_single\":true,\"classification\":\"uncertain\",\"sides\":{" + sides +
-                "},\"cut_inside_cc\":" + cutInside + ",\"clipped_by_neighbor\":" + overlaps.isNotEmpty() +
-                ",\"overlapping_region_ids\":[" + overlaps.joinToString(",") + "]}"
+            "{\"region_id\":" + q("region-" + (i + 1)) +
+                ",\"pre_merge_bbox\":[" + r.left + "," + r.top + "," + r.right + "," + r.bottom + "]" +
+                ",\"source_region_ids\":[" + q("region-" + (i + 1)) + "],\"merged_from\":[]" +
+                ",\"diagnostic_only_single\":true,\"classification\":\"uncertain\"" +
+                ",\"barrier_alignment\":" + alignmentJson(r, i) +
+                ",\"sides\":{" + sides + "},\"inner_barrier_hits\":[" + inner + "]" +
+                ",\"cut_inside_cc\":null,\"clipped_by_neighbor\":null" +
+                ",\"bbox_overlaps_neighbor\":" + overlaps.isNotEmpty() +
+                ",\"overlaps\":[" + overlaps.joinToString(",") + "]}"
         }
-        return "{\"diagnostic_only\":true,\"source\":\"topology_contact\",\"coordinate_space\":{\"width\":" +
-            w + ",\"height\":" + h + ",\"units\":\"px\"}," +
-            "\"continuation_definition\":\"extension barrier hits / (side contact hits + extension barrier hits); max 240 px, stop after 3 misses\"," +
-            "\"side_support_tolerance_px\":2,\"regions\":[" + rows.joinToString(",") + "]}"
+        return "{\"diagnostic_only\":true,\"source\":\"topology_contact\"" +
+            ",\"coordinate_space\":{\"width\":" + w + ",\"height\":" + h + ",\"units\":\"px\"}" +
+            ",\"barrier_mask\":\"after 2x2 opening, 2x2 closing and bridgeShortGaps(maxGap=10)\"" +
+            ",\"side_support_tolerance_px\":" + tolerance +
+            ",\"alignment_tolerance_basis\":\"two 2x2 morphology passes; bridgeShortGaps extends runs along the line, not normal to it\"" +
+            ",\"continuation_definition\":\"extension barrier hits / (side contact hits + extension barrier hits); max 240 px, stop after 3 misses\"" +
+            ",\"inner_barrier_run_min_length\":\"max(12 px, 15% of bbox dimension); no record-count cap\"" +
+            ",\"regions\":[" + rows.joinToString(",") + "]}"
     }
 
     private fun regionJson(region: Region): String = "{\"left\":" + region.left + ",\"top\":" + region.top + ",\"right\":" + region.right + ",\"bottom\":" + region.bottom + "}"
