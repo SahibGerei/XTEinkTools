@@ -144,7 +144,7 @@ internal object PanelDetectionTopologyContactEngine {
         // only when their boxes are close and overlap strongly in one dimension;
         // never bridge a page-scale gutter.
         val componentRegions = components.map { it.region }
-        val merged = mergeFragments(componentRegions, width, height)
+        val merged = mergeFragments(componentRegions, width, height, barriers, traceSink)
         traceSink?.record("fragment_merge", "{\"before\":" + regionsJson(componentRegions) + ",\"after\":" + regionsJson(merged) + "}")
         val candidates = merged.filter {
             it.width >= width * 0.10f && it.height >= height * 0.07f &&
@@ -647,30 +647,92 @@ internal object PanelDetectionTopologyContactEngine {
         return out
     }
 
-    private fun mergeFragments(input: List<Region>, width: Int, height: Int): List<Region> {
+    private fun mergeFragments(input: List<Region>, width: Int, height: Int, barriers: BooleanArray, traceSink: TraceSink? = null): List<Region> {
         val regions = input.toMutableList()
+        // Trace-only lineage mirrors the region list and never affects decisions.
+        val lineage = input.indices.map { setOf("source-" + (it + 1)) }.toMutableList()
+        val regionIds = input.indices.map { "source-" + (it + 1) }.toMutableList()
+        var eventIndex = 0
+        var mergeIndex = 0
+        fun sideSupport(region: Region, horizontal: Boolean, coordinate: Int): Double {
+            val from = if (horizontal) region.left else region.top
+            val to = if (horizontal) region.right else region.bottom
+            var hits = 0
+            for (p in from until to) {
+                var supported = false
+                for (offset in -2..2) {
+                    val x = if (horizontal) p else coordinate + offset
+                    val y = if (horizontal) coordinate + offset else p
+                    if (x in 0 until width && y in 0 until height && barriers[y * width + x]) { supported = true; break }
+                }
+                if (supported) hits++
+            }
+            return hits.toDouble() / max(1, to - from)
+        }
         var changed = true
         var passes = 0
         while (changed && passes++ < 4) {
             changed = false
             outer@ for (i in regions.indices) for (j in i + 1 until regions.size) {
-                val a = regions[i]
-                val b = regions[j]
+                val a = regions[i]; val b = regions[j]
                 val gapX = max(0, max(a.left, b.left) - min(a.right, b.right))
                 val gapY = max(0, max(a.top, b.top) - min(a.bottom, b.bottom))
                 val overlapX = max(0, min(a.right, b.right) - max(a.left, b.left))
                 val overlapY = max(0, min(a.bottom, b.bottom) - max(a.top, b.top))
-                val sameRow = overlapY.toFloat() / max(1, min(a.height, b.height)) >= 0.48f
-                val sameColumn = overlapX.toFloat() / max(1, min(a.width, b.width)) >= 0.48f
+                val overlapXOfNarrower = overlapX.toFloat() / max(1, min(a.width, b.width))
+                val overlapYOfShorter = overlapY.toFloat() / max(1, min(a.height, b.height))
+                val sameRow = overlapYOfShorter >= 0.48f
+                val sameColumn = overlapXOfNarrower >= 0.48f
                 val near = gapX <= max(5, width / 100) && gapY <= max(5, height / 100)
-                if (near && (sameRow || sameColumn)) {
-                    regions[i] = Region(min(a.left, b.left), min(a.top, b.top),
-                        max(a.right, b.right), max(a.bottom, b.bottom))
-                    regions.removeAt(j)
+                val accepted = near && (sameRow || sameColumn)
+                eventIndex++
+                val union = if (accepted) Region(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) else null
+                if (traceSink != null) {
+                    val sourceIds = (lineage[i] + lineage[j]).sorted()
+                    val parentsJson = sourceIds.joinToString(",") { "\"" + it + "\"" }
+                    val resultId = if (accepted) "merge-" + (mergeIndex + 1) else null
+                    val resultIdJson = if (resultId == null) "null" else "\"" + resultId + "\""
+                    val unionJson = if (union == null) "null" else regionJson(union)
+                    val supportJson = if (union == null) "null" else
+                        "{\"top\":" + sideSupport(union, true, union.top) +
+                        ",\"bottom\":" + sideSupport(union, true, union.bottom - 1) +
+                        ",\"left\":" + sideSupport(union, false, union.left) +
+                        ",\"right\":" + sideSupport(union, false, union.right - 1) + "}"
+                    val payload = "{\"event_index\":" + eventIndex +
+                        ",\"pass\":" + passes +
+                        ",\"candidate_a_id\":\"" + regionIds[i] + "\"" +
+                        ",\"candidate_b_id\":\"" + regionIds[j] + "\"" +
+                        ",\"source_region_ids\":[" + parentsJson + "]" +
+                        ",\"bbox_a\":" + regionJson(a) + ",\"bbox_b\":" + regionJson(b) +
+                        ",\"gap_x_px\":" + gapX + ",\"gap_y_px\":" + gapY +
+                        ",\"overlap_x_px\":" + overlapX + ",\"overlap_y_px\":" + overlapY +
+                        ",\"overlap_x_of_narrower\":" + overlapXOfNarrower +
+                        ",\"overlap_y_of_shorter\":" + overlapYOfShorter +
+                        ",\"same_row\":" + sameRow + ",\"same_column\":" + sameColumn +
+                        ",\"near\":" + near + ",\"accepted\":" + accepted +
+                        ",\"result_region_id\":" + resultIdJson +
+                        ",\"merged_bbox\":" + unionJson +
+                        ",\"merged_bbox_barrier_support\":" + supportJson + "}"
+                    traceSink.record("fragment_merge_candidate", payload)
+                }
+                if (accepted && union != null) {
+                    mergeIndex++
+                    regions[i] = union
+                    lineage[i] = lineage[i] + lineage[j]
+                    regionIds[i] = "merge-" + mergeIndex
+                    regions.removeAt(j); lineage.removeAt(j); regionIds.removeAt(j)
                     changed = true
                     break@outer
                 }
             }
+        }
+        if (traceSink != null) {
+            val finalRegions = regions.indices.joinToString(",") { index ->
+                val ids = lineage[index].sorted().joinToString(",") { "\"" + it + "\"" }
+                "{\"region_id\":\"" + regionIds[index] + "\",\"source_region_ids\":[" + ids +
+                    "],\"bbox\":" + regionJson(regions[index]) + "}"
+            }
+            traceSink.record("fragment_merge_lineage_final", "{\"regions\":[" + finalRegions + "]}")
         }
         return regions
     }
