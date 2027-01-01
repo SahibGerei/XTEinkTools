@@ -115,7 +115,7 @@ replace_once(
     '        "Ширина (px)" to "宽度 (px)", "Высота (px)" to "高度 (px)", "Допустимый диапазон: 200–5000 px." to "允许范围：200–5000 px。",',
     "Chinese custom labels",
 )
-anchor = '@Composable\nprivate fun XteinkApp('
+anchor = '@OptIn(ExperimentalMaterial3Api::class)\n@Composable\nprivate fun XteinkApp('
 helpers = '''private fun safeDimension(raw: String, fallback: Int): Int =
     raw.toIntOrNull()?.takeIf { it in 200..5000 } ?: fallback
 
