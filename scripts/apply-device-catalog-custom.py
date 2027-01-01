@@ -49,8 +49,8 @@ replace_once(
     "persist device and custom dimensions",
 )
 replace_once(
-    r'                                    Text("${if (device == "x3") "Xteink X3 · 528 × 792" else if (device == "x4pro") "Xteink X4 Pro · 480 × 800" else "Xteink X4 · 480 × 800"} · \${when(appLanguage) { "ru" -> "Русский"; "zh" -> "简体中文"; else -> "English" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
-    r'                                    Text("${deviceLabel(device, customWidthText, customHeightText)} · \${when(appLanguage) { "ru" -> "Русский"; "zh" -> "简体中文"; else -> "English" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
+    r'                                    Text("${if (device == "x3") "Xteink X3 · 528 × 792" else if (device == "x4pro") "Xteink X4 Pro · 480 × 800" else "Xteink X4 · 480 × 800"} · ${when(appLanguage) { "ru" -> "Русский"; "zh" -> "简体中文"; else -> "English" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
+    r'                                    Text("${deviceLabel(device, customWidthText, customHeightText)} · ${when(appLanguage) { "ru" -> "Русский"; "zh" -> "简体中文"; else -> "English" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
     "home device summary",
 )
 old_dropdown = '                    item { SettingDropdown(tr("Устройство", appLanguage), when(device) { "x3" -> "Xteink X3 · 528 × 792"; "x4pro" -> "Xteink X4 Pro · 480 × 800"; else -> "Xteink X4 · 480 × 800" }, listOf("Xteink X3 · 528 × 792", "Xteink X4 · 480 × 800", "Xteink X4 Pro · 480 × 800")) { device = when { it.startsWith("Xteink X3") -> "x3"; it.startsWith("Xteink X4 Pro") -> "x4pro"; else -> "x4" } } }'
