@@ -280,3 +280,58 @@ Commits:
 - `5671038c415e035761da6a564cf10bbd5ea9fa35` — include counterfactual JSON in the workflow artifact.
 
 **Not run yet:** no workflow was dispatched, no new APK or artifact exists, and no production detector code or route was changed. The next operation is one targeted CI execution to obtain the two small counterfactual JSON files. A `workflow_dispatch` input `diagnostics_only=true` has now been added. In that mode, the workflow still prepares the fixtures, runs the hybrid/router unit tests, validates the canonical traces, and uploads the counterfactual JSON, but skips ONNX installation/tests, source snapshot upload, APK builds, signing, APK artifacts, and release publication. The workflow is ready for a manual diagnostics-only dispatch; it has not been dispatched from this session.
+
+
+## Custom-order counterfactual results and TopologyContact audit
+
+The diagnostics-only workflow was run successfully on branch `diagnostics/router-trace-v1.1`, commit `53f2e4adecf6606c3168bcf49677d5d0d2832b264` (run #243, run ID `53150146001`). The 31 KB artifact `android-router-trace-v1.1` contains both LTR and RTL counterfactual JSON. No APK, ONNX test, source snapshot, or release step ran.
+
+### Counterfactual result
+
+For both LTR and RTL, the three skipped engines returned:
+
+| Engine | Regions | Assessment |
+|---|---:|---|
+| HybridTopology | 3 | Rejected: score 0.6037, coverage 0.3182, low coverage / large uncovered area / dense content outside crops |
+| ThreeBand | 0 | Rejected: fewer than two regions |
+| LocalZone | 0 | Rejected: fewer than two regions |
+
+HybridTopology regions were `(115,0)-(415,932)`, `(100,818)-(282,1254)`, and `(222,814)-(409,1253)`. The two lower boxes overlap and the set does not represent the expected four-panel topology. Thus the skipped engines do not recover the expected layout on this fixture. This falsifies the narrow hypothesis that merely invoking those engines would fix the current result.
+
+### Confirmed QualityEvaluator completeness gap
+
+The selected TopologyContact candidate has two full-width regions:
+- `(0,0)-(900,1256)`
+- `(0,1256)-(900,1600)`
+
+Its two assessments are identical: score `0.7998805`, coverage `1.0`, largest uncovered area `0.0`, dense content outside crops `0.0`, overlap `0.0`, readability `1.0`, boundary continuity `0.1975`. It therefore passes every current hard gate.
+
+Source review confirms that several useful topology measurements are calculated by `PanelDetectionQualityEvaluator` but explicitly documented as diagnostic-only: internal boundary continuity, strong internal edge fraction, shared seam support, seam count, and T-junction support. They do not affect the weighted score or acceptance. The hard gate for `boundaryContinuity` is only `>= 0.12`; this candidate's `0.1975` passes it.
+
+This explains why the evaluator accepts an incomplete two-region partition: it rewards page coverage and local crop-edge contrast, but it does not currently require evidence that the internal panel-boundary structure has been exhausted. It does **not** yet explain why TopologyContact itself produced only two regions; that needs a separate detector-stage trace.
+
+### TopologyContact implementation constraints confirmed
+
+The engine:
+1. Thresholds dark pixels at grayscale `<= 92`.
+2. Applies binary opening and closing, then bridges collinear dark gaps up to 10 pixels.
+3. Extracts connected light components and keeps only components meeting pixel/size/boundary-contact tests.
+4. Merges nearby fragments when their boxes overlap strongly in one dimension.
+5. Removes nested/near-duplicate candidates.
+6. Calls `validateRows`, which accepts only rows containing at least two regions with a height ratio of at least `0.70` and sufficient vertical overlap.
+7. May add full-width bands for page-wide horizontal separators; otherwise it requires at least four accepted row-layout regions across at least two rows.
+
+Consequently, a local open boundary or a boundary that fails to form a closed barrier can leave multiple logical panels in one connected light component. The row validation can also discard isolated components that do not fit its multi-column row model. These are plausible loss points, but the current traces do not identify which one caused the two-region output on this fixture.
+
+### Next diagnostic — no algorithm changes
+
+Add a passive, fixture-scoped TopologyContact stage trace for `custom-order-1684348802` (and one known-good control, `M7_Bleach_Ch278_06`). It should report, without feeding back into decisions:
+- connected-component bounding boxes, pixel counts, edge masks, barrier-contact ratios, supported bbox edges, and whether each component passed the credibility filter;
+- region sets after fragment merging, nested removal, and deduplication;
+- row grouping and the exact candidates rejected by `validateRows`;
+- detected page-wide separators and any bands added from them;
+- final region set.
+
+The trace must be passive and preserve all current output. Comparing the failing fixture with M7_06 should reveal whether the loss occurs during barrier construction/component extraction, component filtering, row validation, or separator recovery. Only after that should we decide whether to test one narrowly scoped rule.
+
+Separately, a future evaluator experiment should report current acceptance alongside topology diagnostics; do not promote those metrics into hard gates until they have been calibrated against the known-good fixtures. No production algorithm change is justified by the present evidence.
