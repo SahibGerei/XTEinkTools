@@ -262,6 +262,28 @@ internal object PanelDetectionTopologyContactEngine {
             }
             ratio >= 0.70f && overlap
         }
+        traceSink?.record("row_groups", "[" + rows.mapIndexed { index, row ->
+            val heights = row.map { it.height }.sorted()
+            val ratio = heights.first().toFloat() / max(1, heights.last())
+            val overlap = row.indices.any { i ->
+                (i + 1 until row.size).any { j ->
+                    val a = row[i]; val b = row[j]
+                    val common = max(0, min(a.bottom, b.bottom) - max(a.top, b.top))
+                    common.toFloat() / max(1, min(a.height, b.height)) >= 0.45f
+                }
+            }
+            val acceptedRow = accepted.any { it === row }
+            val reason = when {
+                row.size < 2 -> "single_region_row"
+                ratio < 0.70f -> "height_ratio_below_0.70"
+                !overlap -> "vertical_overlap_below_0.45"
+                else -> "none"
+            }
+            "{\\"index\\":" + index + ",\\"region_count\\":" + row.size +
+                ",\\"height_ratio\\":" + ratio + ",\\"vertical_overlap\\":" + overlap +
+                ",\\"accepted\\":" + acceptedRow + ",\\"rejection\\":\\""+ reason +
+                "\\",\\"regions\\":" + regionsJson(row) + "}"
+        }.joinToString(",") + "]")
         return accepted.flatten() to accepted.size
     }
 
