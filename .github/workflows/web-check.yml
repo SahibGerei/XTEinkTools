@@ -2,7 +2,7 @@ name: Web app checks
 
 on:
   pull_request:
-    branches: [ai-studio-import]
+    branches: [ai-studio-import, web/pages]
   push:
     branches: [fix/bubble-reading-order]
 
