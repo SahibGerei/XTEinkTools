@@ -253,3 +253,30 @@ For custom-order, this means an isolated diagnostic invocation of the skipped en
 No pixel-level gutter scoring or bubble-cut metric was added here. The harness still evaluates panel candidates only, and screen-fit output splits remain outside this logical-panel comparison.
 
 This section was derived entirely from the existing 20 JSON traces and previously reviewed visual ground truth. No CI, APK build, artifact upload, artifact deletion, or production detector modification was performed.
+
+
+## Source-level review of the three skipped engines — custom-order diagnostic prepared
+
+Before running the counterfactual, the three skipped engine implementations were reviewed directly. Their designs are materially different; invoking all three is useful as a bounded diagnostic, but they should not be treated as interchangeable general-purpose detectors.
+
+- **HybridTopology** builds a dark barrier mask (gray <= 92), applies morphology and short-gap bridging, then extracts light connected components. It does not recursively split a connected component by whitespace. It returns a full-page fallback if it finds at most one usable component or more than 24. It can recover the custom layout only if the relevant panel frames form sufficiently closed barrier-separated interiors in this image.
+- **ThreeBand** requires exactly two page-wide horizontal gutter peaks and initially divides the page into exactly three horizontal bands. Its second stage may split within those bands using TopologyContact, but the outer three-band assumption is restrictive for a four-panel asymmetric layout whose key boundaries are local rather than page-wide. A null result or three broad bands would not solve the expected topology.
+- **LocalZone** analyzes two overlapping vertical crops (0–60% and 40–100% page width), runs TopologyContact in each, discards boxes touching artificial crop seams, deduplicates overlaps, and requires at least two unique candidates spanning at least 24% of page height. Of the three, this is the most directly relevant to partial-width boundaries and a tall right-side panel, but its crop-edge and minimum-count guards may also discard useful regions.
+
+These are source-derived capability constraints, not predictions of actual output. The pixel-level counterfactual is still required.
+
+### Diagnostic-only fixture test added
+
+A test-only method was added to `PanelRouterTraceFixtureTest.kt`. For `custom-order-1684348802`, it independently invokes HybridTopology, ThreeBand, and LocalZone for LTR and RTL, after applying the same 900×1600 sample bounds as the Android runtime harness. It also records:
+- classifier page type and its horizontal/vertical/diagonal feature tuple;
+- baseline router source and regions;
+- each counterfactual candidate's raw regions and count;
+- QualityEvaluator score, acceptance, coverage, boundary continuity, internal boundary continuity, and rejection reasons.
+
+The counterfactual calls do not feed into the router, do not change candidate precedence, and do not alter the baseline result. Their JSON is written under `router-traces/counterfactual/`, separate from the v1.1 router trace files, so the existing trace validator and merge-first report continue to consume only canonical trace JSON. The workflow artifact upload path now includes this subdirectory.
+
+Commits:
+- `579db95e2d0766c0af08c1e9cc5c71e2c1308e53` — isolated counterfactual test.
+- `5671038c415e035761da6a564cf10bbd5ea9fa35` — include counterfactual JSON in the workflow artifact.
+
+**Not run yet:** no workflow was dispatched, no new APK or artifact exists, and no production detector code or route was changed. The next operation is one targeted CI execution to obtain the two small counterfactual JSON files. The existing Android workflow also builds APKs later in the same job; if we choose to execute it, those build steps will run too. A separate diagnostics-only workflow would avoid that extra work, but requires additional workflow plumbing. Do not dispatch automatically without deciding whether the expected diagnostic value justifies the CI run.
