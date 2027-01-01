@@ -85,6 +85,8 @@ internal object PanelDetectionCandidateSelector {
             router.copy(reasons = router.reasons + "router_stability_guard")
         } else ranked
         selected.candidateId?.let { traceSink?.selector(it, "kept", reason = "selected_by_candidate_selector") }
+        uniqueCandidates.filter { it.candidateId != null && it.candidateId != selected.candidateId }
+            .forEach { traceSink?.selector(it.candidateId!!, "rescue_rejected", reason = "not_selected_by_ranker") }
         return selected
     }
 
