@@ -121,7 +121,7 @@ private fun deviceLabel(device: String, customWidth: String, customHeight: Strin
     "metalio-eink-4-plus" -> "Metalio E Ink 4 Plus · 684 × 1216"
     "eegoread-a4" -> "Eegoread A4 · 552 × 768"
     "custom" -> tr("Пользовательское разрешение", language) + " · " + safeDimension(customWidth, 480) + " × " + safeDimension(customHeight, 800)
-    else -> "Xteink X4 · 480 × 800"
+    else -> "Xteink X4 / X4 Pro · 480 × 800"
 }
 
 '''
