@@ -39,24 +39,32 @@ internal object PanelDetectionCandidateSelector {
         stabilityPolicy: StabilityPolicy = HIGH_QUALITY_RESCUE_POLICY,
         traceSink: PanelRouterTraceSink? = null
     ): Selection? {
-        val uniqueCandidates = mutableListOf<Candidate>()
-        fun geometryKey(candidate: Candidate) = candidate.regions
-            .map { listOf(it.left, it.top, it.right, it.bottom) }
-            .sortedBy { it[1] * width + it[0] }
-        for (candidate in candidates) {
-            if (candidate.regions.isEmpty()) {
-                candidate.candidateId?.let { traceSink?.selector(it, "empty_rejected", reason = "empty_regions") }
-                continue
+        val uniqueCandidates: List<Candidate> = if (traceSink == null) {
+            candidates.filter { it.regions.isNotEmpty() }.distinctBy { candidate ->
+                candidate.regions.map { listOf(it.left, it.top, it.right, it.bottom) }
+                    .sortedBy { it[1] * width + it[0] }
             }
-            val duplicate = uniqueCandidates.firstOrNull { geometryKey(it) == geometryKey(candidate) }
-            if (duplicate != null) {
-                if (candidate.candidateId != null && duplicate.candidateId != null) {
-                    traceSink?.selector(candidate.candidateId, "deduplicated", duplicate.candidateId, "same_bbox_geometry")
+        } else {
+            val retained = mutableListOf<Candidate>()
+            fun geometryKey(candidate: Candidate) = candidate.regions
+                .map { listOf(it.left, it.top, it.right, it.bottom) }
+                .sortedBy { it[1] * width + it[0] }
+            for (candidate in candidates) {
+                if (candidate.regions.isEmpty()) {
+                    candidate.candidateId?.let { traceSink.selector(it, "empty_rejected", reason = "empty_regions") }
+                    continue
                 }
-                continue
+                val duplicate = retained.firstOrNull { geometryKey(it) == geometryKey(candidate) }
+                if (duplicate != null) {
+                    if (candidate.candidateId != null && duplicate.candidateId != null) {
+                        traceSink.selector(candidate.candidateId, "deduplicated", duplicate.candidateId, "same_bbox_geometry")
+                    }
+                    continue
+                }
+                retained += candidate
+                candidate.candidateId?.let { traceSink.selector(it, "kept", reason = "retained_after_deduplication") }
             }
-            uniqueCandidates += candidate
-            candidate.candidateId?.let { traceSink?.selector(it, "kept", reason = "retained_after_deduplication") }
+            retained
         }
         val evaluated = uniqueCandidates.map { candidate ->
             val quality = PanelDetectionQualityEvaluator.assess(width, height, argb, candidate.regions)
