@@ -75,6 +75,26 @@ Therefore, the mere presence of a 3→2 merge event is not enough to call the fi
 - corrected M7_Bleach_Ch278_12: two final full-width bands. This remains a known visual-review target because its current result was previously considered imperfect.
 - 1493356440_0.27364200.webp: three equal-height screen-ratio bands. It meets the relaxed three-strip count criterion, but it is a fallback result, not a geometry-confirmed panel segmentation.
 
+## Classifier source audit — custom-order page
+
+A source-only follow-up inspected `PanelPageTypeClassifier.classify()` and the `REGULAR_GRID / ASYMMETRIC` route.
+
+Confirmed classifier rules:
+- Long accepted line segments are those with length at least 22% of the larger page dimension.
+- `REGULAR_GRID` is selected as soon as at least one accepted horizontal and one accepted vertical segment exist.
+- The classifier's returned confidence is metadata; the routing branch does not use it as a confidence gate.
+- Corridor counts are weaker fallback evidence and are considered only after the accepted-line geometry checks.
+
+On custom-order fixture `1684348802`, the trace records `REGULAR_GRID`. In that route:
+- `topology_contact` returns two full-width regions.
+- `row_local` returns no regions.
+- `hybrid_topology`, `three_band`, and `local_zone` remain lazy and are skipped.
+- The result passes QualityEvaluator, so post-route rescue is not entered.
+
+This makes the classifier a plausible routing blind spot: the presence of one long horizontal and one long vertical segment is enough to select REGULAR_GRID, even if the actual page has a mixed/asymmetric reading layout. The trace v1.1 does not record the classifier feature counts, so we cannot yet say which exact line counts triggered the classification on this fixture.
+
+Do not change the thresholds or force additional engines in production. The next low-cost diagnostic should expose the classifier feature tuple for the existing fixtures and compare it with the known visual topology. This is a trace/test-only observation; it does not require changing detector selection. If obtaining those feature values requires another CI run, defer it until the source-only review and existing fixture evidence are exhausted.
+
 ## What this says about complexity
 
 The evidence points to interacting responsibilities, not simply “too many detectors”:
