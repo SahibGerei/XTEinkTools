@@ -335,3 +335,26 @@ Add a passive, fixture-scoped TopologyContact stage trace for `custom-order-1684
 The trace must be passive and preserve all current output. Comparing the failing fixture with M7_06 should reveal whether the loss occurs during barrier construction/component extraction, component filtering, row validation, or separator recovery. Only after that should we decide whether to test one narrowly scoped rule.
 
 Separately, a future evaluator experiment should report current acceptance alongside topology diagnostics; do not promote those metrics into hard gates until they have been calibrated against the known-good fixtures. No production algorithm change is justified by the present evidence.
+
+
+## Passive TopologyContact stage tracing prepared
+
+A fixture-scoped, passive trace path has been added for:
+- `custom-order-1684348802` — the four-panel layout currently returned as two full-width regions;
+- `M7_Bleach_Ch278_06` — the known-good five-panel control.
+
+For each fixture, LTR and RTL traces call `PanelDetectionTopologyContactEngine.detect` directly with an optional trace sink. The sink only receives serialized events; no trace value is read by the detector and no candidate score, branch, ordering, or result is modified.
+
+Recorded stages:
+- connected-component inventory, including up to 500 component records with bbox, pixel count, edge mask, page-edge count, barrier contacts, page-boundary contacts, barrier coverage, supported inner edges, credibility, and rejection reason; total and truncation counts are explicit;
+- fragment merge, size filter, nested-region filter, and 8-pixel deduplication, each with before/after geometry;
+- large-component filter and row validation input/output;
+- row groups with height ratio, vertical overlap, acceptance and rejection reason;
+- full-width separator rows and separator-band recovery;
+- final fallback reason or final ordered regions.
+
+The test writes four compact JSON files under `router-traces/topology-contact/`; the workflow artifact now includes this directory. The diagnostic test uses the same RGBA fixtures and 900×1600 sample bounds as the existing router fixture harness. It does not modify the router's selected output.
+
+To avoid accidental APK builds from subsequent draft-PR synchronization events, the Android workflow now also skips all ONNX/APK/sign/release steps when the PR head is `diagnostics/router-trace-v1.1`. The normal build path on other branches is unchanged. The diagnostics-only manual dispatch remains the intended run path.
+
+**Not run yet:** the new Kotlin instrumentation and fixture test have not yet been compiled or executed. No new artifact or APK has been produced. The next operation is one manual workflow dispatch with `diagnostics_only=true`; after it completes, inspect the four JSON traces and compare where the custom-order candidate is lost against the M7_06 control.
