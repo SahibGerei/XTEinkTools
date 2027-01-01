@@ -6,7 +6,8 @@ import type { DeviceProfile } from './types';
 export interface DeviceProfileGroup { id: string; label: string; profiles: DeviceProfile[] }
 export const DEVICE_PROFILE_GROUPS: DeviceProfileGroup[] = [
   { id: 'micro-ereader', label: 'Micro eReader', profiles: [
-    { id: 'x4', label: 'Xteink X4 / X4 Pro (480 × 800)', width: 480, height: 800, diagonal: 4.26, display: 'bw' },
+    { id: 'x4', label: 'Xteink X4 (480 × 800)', width: 480, height: 800, diagonal: 4.26, display: 'bw' },
+    { id: 'x4pro', label: 'Xteink X4 Pro (480 × 800)', width: 480, height: 800, diagonal: 4.26, display: 'bw' },
     { id: 'x3', label: 'Xteink X3 (528 × 792)', width: 528, height: 792, diagonal: 3.68, display: 'bw' },
     { id: 'x4-ultra', label: 'Xteink X4 Ultra (688 × 1144)', width: 688, height: 1144, diagonal: 4.3, display: 'bw' },
     { id: 'boox-picco', label: 'Boox Picco (480 × 800)', width: 480, height: 800, diagonal: 3.97, display: 'bw' },
