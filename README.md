@@ -30,8 +30,9 @@ Some conversion options depend on the source page layout and the selected reader
 
 ## Other platforms
 
+- **Android APK:** [Download the signed v0.2.2-alpha APK](https://github.com/SahibGerei/XTEinkTools/releases/download/v0.2.2-alpha/Xteink-CBZ-CBR-converter-0.2.2-alpha.apk).
+- **Windows desktop:** [Download the v0.2.2-alpha portable EXE](https://github.com/SahibGerei/XTEinkTools/releases/download/v0.2.2-alpha/XteinkTools-0.2.2-alpha-x64.exe).
 - **Web version:** [Open XTEink Tools in your browser](https://sahibgerei.github.io/XTEinkTools/). No installation required.
-- **Windows desktop:** download the portable EXE from the [latest release](https://github.com/SahibGerei/XTEinkTools/releases/latest).
 
 ## Download and installation
 
