@@ -163,7 +163,12 @@ jobs:
               if not path.is_file():
                   raise SystemExit(f"Missing regression fixture: {path}")
               with Image.open(path) as image:
-                  image.convert("RGBA").save(target / f"{fixture_id}.png")
+                  rgba = image.convert("RGBA")
+                  output = target / f"{fixture_id}.rgba"
+                  with output.open("wb") as stream:
+                      stream.write(rgba.width.to_bytes(4, "little"))
+                      stream.write(rgba.height.to_bytes(4, "little"))
+                      stream.write(rgba.tobytes())
           print(f"Prepared {len(fixtures)} router fixtures.")
           PY
 
