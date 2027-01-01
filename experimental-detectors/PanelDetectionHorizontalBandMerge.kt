@@ -15,7 +15,8 @@ internal object PanelDetectionHorizontalBandMerge {
     fun merge(
         width: Int,
         height: Int,
-        regions: List<PanelPageTypeRouter.Region>
+        regions: List<PanelPageTypeRouter.Region>,
+        onMergedGroup: ((members: List<PanelPageTypeRouter.Region>, result: PanelPageTypeRouter.Region) -> Unit)? = null
     ): List<PanelPageTypeRouter.Region> {
         if (width <= 0 || height <= 0 || regions.size !in 2..5) return regions
 
@@ -52,7 +53,9 @@ internal object PanelDetectionHorizontalBandMerge {
                 bottom - top >= height * 0.12f) {
                 // Use the full page width. Small adjacent-panel gutters and slivers
                 // are safer to include than to clip artwork or speech bubbles.
-                output += PanelPageTypeRouter.Region(0, top.coerceAtLeast(0), width, bottom.coerceAtMost(height))
+                val mergedRegion = PanelPageTypeRouter.Region(0, top.coerceAtLeast(0), width, bottom.coerceAtMost(height))
+                output += mergedRegion
+                onMergedGroup?.invoke(members.toList(), mergedRegion)
                 mergedAny = true
             } else {
                 output += members

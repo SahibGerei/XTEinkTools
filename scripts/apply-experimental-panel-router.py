@@ -10,6 +10,7 @@ test_dir.mkdir(parents=True, exist_ok=True)
 
 sources = [
     "PanelPageTypeRouter.kt",
+    "PanelRouterTrace.kt",
     "PanelDetectionTopologyContactEngine.kt",
     "PanelDetectionThreeBandEngine.kt",
     "PanelDetectionRowLocalEngine.kt",
@@ -80,6 +81,20 @@ if not test_source.is_file():
     raise SystemExit(f"Missing router smoke test: {test_source}")
 (test_dir / "PanelPageTypeRouterSmokeTest.kt").write_text(
     test_source.read_text(encoding="utf-8"), encoding="utf-8"
+)
+
+trace_test = source_dir / "PanelRouterTraceSmokeTest.kt"
+if not trace_test.is_file():
+    raise SystemExit(f"Missing router trace smoke test: {trace_test}")
+(test_dir / "PanelRouterTraceSmokeTest.kt").write_text(
+    trace_test.read_text(encoding="utf-8"), encoding="utf-8"
+)
+
+fixture_test = source_dir / "PanelRouterTraceFixtureTest.kt"
+if not fixture_test.is_file():
+    raise SystemExit(f"Missing router trace fixture test: {fixture_test}")
+(test_dir / "PanelRouterTraceFixtureTest.kt").write_text(
+    fixture_test.read_text(encoding="utf-8"), encoding="utf-8"
 )
 
 selector_test = source_dir / "PanelDetectionCandidateSelectorSmokeTest.kt"

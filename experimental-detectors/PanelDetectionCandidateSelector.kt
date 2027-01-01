@@ -6,7 +6,7 @@ import kotlin.math.min
 
 /** Ranks existing detector outputs; it does not change detector geometry or parameters. */
 internal object PanelDetectionCandidateSelector {
-    data class Candidate(val detector: String, val regions: List<PanelPageTypeRouter.Region>)
+    data class Candidate(val detector: String, val regions: List<PanelPageTypeRouter.Region>, val candidateId: String? = null)
     data class StabilityPolicy(
         val minimumUtilityGain: Float,
         val maximumRegionCountDelta: Int,
@@ -27,7 +27,8 @@ internal object PanelDetectionCandidateSelector {
         val ambiguityScore: Float,
         val fragmentationRisk: Float,
         val utility: Float,
-        val reasons: List<String>
+        val reasons: List<String>,
+        val candidateId: String? = null
     )
 
     fun select(
@@ -35,13 +36,39 @@ internal object PanelDetectionCandidateSelector {
         height: Int,
         argb: IntArray,
         candidates: List<Candidate>,
-        stabilityPolicy: StabilityPolicy = HIGH_QUALITY_RESCUE_POLICY
+        stabilityPolicy: StabilityPolicy = HIGH_QUALITY_RESCUE_POLICY,
+        traceSink: PanelRouterTraceSink? = null
     ): Selection? {
-        val evaluated = candidates.filter { it.regions.isNotEmpty() }.distinctBy { candidate ->
-            candidate.regions.map { listOf(it.left, it.top, it.right, it.bottom) }
+        val uniqueCandidates: List<Candidate> = if (traceSink == null) {
+            candidates.filter { it.regions.isNotEmpty() }.distinctBy { candidate ->
+                candidate.regions.map { listOf(it.left, it.top, it.right, it.bottom) }
+                    .sortedBy { it[1] * width + it[0] }
+            }
+        } else {
+            val retained = mutableListOf<Candidate>()
+            fun geometryKey(candidate: Candidate) = candidate.regions
+                .map { listOf(it.left, it.top, it.right, it.bottom) }
                 .sortedBy { it[1] * width + it[0] }
-        }.map { candidate ->
+            for (candidate in candidates) {
+                if (candidate.regions.isEmpty()) {
+                    candidate.candidateId?.let { traceSink.selector(it, "empty_rejected", reason = "empty_regions") }
+                    continue
+                }
+                val duplicate = retained.firstOrNull { geometryKey(it) == geometryKey(candidate) }
+                if (duplicate != null) {
+                    if (candidate.candidateId != null && duplicate.candidateId != null) {
+                        traceSink.selector(candidate.candidateId, "deduplicated", duplicate.candidateId, "same_bbox_geometry")
+                    }
+                    continue
+                }
+                retained += candidate
+                candidate.candidateId?.let { traceSink.selector(it, "kept", reason = "retained_after_deduplication") }
+            }
+            retained
+        }
+        val evaluated = uniqueCandidates.map { candidate ->
             val quality = PanelDetectionQualityEvaluator.assess(width, height, argb, candidate.regions)
+            candidate.candidateId?.let { traceSink?.quality(it, "candidate_selector", quality) }
             val ambiguity = PanelDetectionAmbiguityEvaluator.assess(
                 width, height, argb, candidate.regions, quality.boundaryContinuity
             )
@@ -53,7 +80,7 @@ internal object PanelDetectionCandidateSelector {
                 ambiguity.fragmentationRisk * 0.10f -
                 overFragmentation + routerStabilityBonus
             Selection(candidate.detector, candidate.regions, quality.accepted, quality.score,
-                ambiguity.ambiguityScore, ambiguity.fragmentationRisk, utility, quality.reasons)
+                ambiguity.ambiguityScore, ambiguity.fragmentationRisk, utility, quality.reasons, candidate.candidateId)
         }
         if (evaluated.isEmpty()) return null
         val ranked = evaluated.maxWithOrNull(
@@ -62,9 +89,13 @@ internal object PanelDetectionCandidateSelector {
                 .thenBy { it.detector == "router" }
         ) ?: return null
         val router = evaluated.firstOrNull { it.detector == "router" } ?: return ranked
-        return if (shouldKeepRouter(router, ranked, stabilityPolicy)) {
+        val selected = if (shouldKeepRouter(router, ranked, stabilityPolicy)) {
             router.copy(reasons = router.reasons + "router_stability_guard")
         } else ranked
+        selected.candidateId?.let { traceSink?.selector(it, "kept", reason = "selected_by_candidate_selector") }
+        uniqueCandidates.filter { it.candidateId != null && it.candidateId != selected.candidateId }
+            .forEach { traceSink?.selector(it.candidateId!!, "rescue_rejected", reason = "not_selected_by_ranker") }
+        return selected
     }
 
     internal fun shouldKeepRouter(

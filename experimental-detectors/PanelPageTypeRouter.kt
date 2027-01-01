@@ -7,6 +7,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import java.util.IdentityHashMap
 
 /** Classifies panel layout from coherent, finite border-like segments rather than raw artwork direction. */
 internal object PanelPageTypeClassifier {
@@ -233,8 +234,41 @@ internal object PanelPageTypeRouter {
     data class Result(val classification: PanelPageTypeClassifier.Result, val detector: String, val regions: List<Region>)
 
     // Keep detector routing centralized so experimental engines can be compared safely.
-    fun detect(width: Int, height: Int, argb: IntArray, rtl: Boolean): Result {
+    fun detect(width: Int, height: Int, argb: IntArray, rtl: Boolean, traceSink: PanelRouterTraceSink? = null): Result {
         val classification = PanelPageTypeClassifier.classify(width, height, argb)
+        traceSink?.classification(classification.type.name)
+        val candidateIdsByList = traceSink?.let { IdentityHashMap<List<Region>, String>() }
+        val candidateIdsBySource = traceSink?.let { mutableMapOf<String, String>() }
+        fun recordCandidate(source: String, candidateRegions: List<Region>, parents: List<String> = emptyList()): String {
+            val sink = traceSink ?: return ""
+            val id = sink.candidate(source, parents, candidateRegions)
+            candidateIdsByList!![candidateRegions] = id
+            candidateIdsBySource!![source] = id
+            return id
+        }
+        fun assessCandidate(stage: String, candidateRegions: List<Region>): PanelDetectionQualityEvaluator.Assessment {
+            val sink = traceSink ?: return PanelDetectionQualityEvaluator.assess(width, height, argb, candidateRegions)
+            val id = candidateIdsByList?.get(candidateRegions) ?: recordCandidate("quality_input", candidateRegions)
+            val assessment = PanelDetectionQualityEvaluator.assess(width, height, argb, candidateRegions)
+            sink.quality(id, stage, assessment)
+            return assessment
+        }
+        fun mergeCandidate(source: String, stage: String, candidateRegions: List<Region>): List<Region> {
+            val sink = traceSink ?: return PanelDetectionHorizontalBandMerge.merge(width, height, candidateRegions)
+            val parentId = candidateIdsByList?.get(candidateRegions) ?: recordCandidate(source, candidateRegions)
+            val mergeGroups = mutableListOf<Pair<List<Int>, Region>>()
+            val merged = PanelDetectionHorizontalBandMerge.merge(width, height, candidateRegions) { members, output ->
+                val indexes = candidateRegions.indices.filter { index -> members.any { it === candidateRegions[index] } }
+                if (indexes.size >= 2) mergeGroups += indexes to output
+            }
+            val outputId = recordCandidate(source + "_horizontal_band_merge", merged, listOf(parentId))
+            val indexedGroups = mergeGroups.mapNotNull { (indexes, outputRegion) ->
+                val outputIndex = merged.indexOfFirst { it === outputRegion }
+                if (outputIndex >= 0) indexes to outputIndex else null
+            }
+            sink.merge(stage, parentId, outputId, candidateRegions, merged, indexedGroups)
+            return merged
+        }
         var regions: List<Region>
         var detector: String
 
@@ -242,24 +276,37 @@ internal object PanelPageTypeRouter {
         // routing checks inspect the same candidate. Detector settings and precedence
         // remain unchanged.
         val rowLocalCandidate by lazy(LazyThreadSafetyMode.NONE) {
-            PanelDetectionRowLocalEngine.detect(width, height, argb, rtl)
+            traceSink?.engineInvoked("row_local")
+            PanelDetectionRowLocalEngine.detect(width, height, argb, rtl).also {
+                if (it != null) recordCandidate("row_local", it) else recordCandidate("row_local", emptyList())
+            }
         }
         val topologyContactCandidate by lazy(LazyThreadSafetyMode.NONE) {
+            traceSink?.engineInvoked("topology_contact")
             PanelDetectionTopologyContactEngine.detect(width, height, argb, rtl)
-                .map { Region(it.left, it.top, it.right, it.bottom) }
+                .map { Region(it.left, it.top, it.right, it.bottom) }.also { recordCandidate("topology_contact", it) }
         }
         val hybridTopologyCandidate by lazy(LazyThreadSafetyMode.NONE) {
+            traceSink?.engineInvoked("hybrid_topology")
             PanelDetectionHybridTopologyEngine.detect(width, height, argb, rtl)
+                .map { Region(it.left, it.top, it.right, it.bottom) }.also { recordCandidate("hybrid_topology", it) }
         }
         val threeBandCandidate by lazy(LazyThreadSafetyMode.NONE) {
+            traceSink?.engineInvoked("three_band")
             PanelDetectionThreeBandEngine.detect(width, height, argb, rtl)
+                ?.map { Region(it.left, it.top, it.right, it.bottom) }
+                .also { recordCandidate("three_band", it ?: emptyList()) }
         }
         val fullWidthBandCandidate by lazy(LazyThreadSafetyMode.NONE) {
+            traceSink?.engineInvoked("full_width_bands")
             PanelDetectionThreeBandEngine.detectFullWidthReadingBands(width, height, argb)
                 ?.map { Region(it.left, it.top, it.right, it.bottom) }
+                .also { recordCandidate("full_width_bands", it ?: emptyList()) }
         }
         val localZoneCandidate by lazy(LazyThreadSafetyMode.NONE) {
+            traceSink?.engineInvoked("local_zone")
             PanelDetectionLocalZoneEngine.detect(width, height, argb, rtl)
+                .also { recordCandidate("local_zone", it ?: emptyList()) }
         }
 
         // A merged full-width reading band can have weak edge continuity when
@@ -270,7 +317,7 @@ internal object PanelPageTypeRouter {
                 candidate.any { it.left != 0 || it.right != width }) return false
             val ordered = candidate.sortedBy { it.top }
             if (ordered.zipWithNext().any { (a, b) -> a.bottom > b.top }) return false
-            val q = PanelDetectionQualityEvaluator.assess(width, height, argb, candidate)
+            val q = assessCandidate("accepted_merged_reading_bands", candidate)
             return q.accepted || PanelDetectionRowLocalEngine
                 .hasConfirmedFullWidthGutters(width, height, argb, ordered)
         }
@@ -282,12 +329,12 @@ internal object PanelPageTypeRouter {
                 // Keep the reading-band merge even when a later coverage guard
                 // routes the page through this fallback. Otherwise the fallback
                 // silently restores the narrow row-local crops we just merged.
-                val mergedRowLocal = PanelDetectionHorizontalBandMerge.merge(width, height, rowLocal)
+                val mergedRowLocal = mergeCandidate("row_local", "conservative_fallback", rowLocal)
                 if (mergedRowLocal.size < rowLocal.size) {
                     if (acceptedMergedReadingBands(mergedRowLocal))
                         return mergedRowLocal to "row_local_topology_fallback_horizontal_band_merge"
                 }
-                val quality = PanelDetectionQualityEvaluator.assess(width, height, argb, rowLocal)
+                val quality = assessCandidate("conservative_fallback_row_local", rowLocal)
                 if (quality.accepted || PanelDetectionRowLocalEngine
                         .hasConfirmedFullWidthGutters(width, height, argb, rowLocal)) {
                     return rowLocal to "row_local_topology_fallback"
@@ -295,17 +342,19 @@ internal object PanelPageTypeRouter {
             }
             val local = localZoneCandidate
             if (local != null) {
-                val quality = PanelDetectionQualityEvaluator.assess(width, height, argb, local)
+                val quality = assessCandidate("conservative_fallback_local_zone", local)
                 if (quality.accepted) return local to "local_zone_topology_fallback"
             }
             val adaptive = threeBandCandidate
             if (adaptive != null && adaptive.size >= 2) {
-                val candidate = adaptive.map { Region(it.left, it.top, it.right, it.bottom) }
-                val quality = PanelDetectionQualityEvaluator.assess(width, height, argb, candidate)
+                val candidate = adaptive
+                val quality = assessCandidate("conservative_fallback_three_band", candidate)
                 if (quality.accepted) return candidate to "three_band_topology_fallback"
             }
+            traceSink?.engineInvoked("screen_ratio_fallback")
             val ratio = ScreenRatioHorizontalFallback.detect(width, height)
                 .map { Region(it.left, it.top, it.right, it.bottom) }
+            recordCandidate("screen_ratio_fallback", ratio)
             return ratio to "screen_ratio_horizontal_fallback_${ratio.size}"
         }
 
@@ -313,6 +362,9 @@ internal object PanelPageTypeRouter {
         // only nominate a candidate; merging, coverage rejection, and fallback happen
         // once here, in the same order as before this refactor.
         fun finalizeSelection(initialRegions: List<Region>, initialDetector: String): Result {
+            if (candidateIdsByList?.get(initialRegions) == null) {
+                recordCandidate("router_initial_" + initialDetector, initialRegions)
+            }
             var regions = initialRegions
             var detector = initialDetector
             // Preserve the manually reviewed five-panel topology baseline (page 17).
@@ -321,7 +373,7 @@ internal object PanelPageTypeRouter {
             val preserveReviewedFivePanelLayout = detector == "topology_contact" && regions.size == 5
             if (!preserveReviewedFivePanelLayout &&
                 detector != "legacy_page10_quadrilateral_fallback") {
-                val merged = PanelDetectionHorizontalBandMerge.merge(width, height, regions)
+                val merged = mergeCandidate("router_initial_" + detector, "finalize_selection", regions)
                 if (merged.size < regions.size) {
                     regions = merged
                     detector = "${detector}_horizontal_band_merge"
@@ -334,7 +386,7 @@ internal object PanelPageTypeRouter {
             if (regions.size > 1 &&
                 !detector.startsWith("screen_ratio_horizontal_fallback") &&
                 detector != "legacy_page10_quadrilateral_fallback") {
-                val quality = PanelDetectionQualityEvaluator.assess(width, height, argb, regions)
+                val quality = assessCandidate("finalize_selection_coverage_guard", regions)
                 if (!quality.accepted && !PanelDetectionRowLocalEngine
                         .hasConfirmedFullWidthGutters(width, height, argb, regions)) {
                     val fallback = conservativeFallback()
@@ -350,6 +402,8 @@ internal object PanelPageTypeRouter {
                 regions = fallback.first
                 detector = fallback.second
             }
+            val finalId = candidateIdsByList?.get(regions) ?: recordCandidate("router_final_" + detector, regions)
+            traceSink?.finish(detector, finalId, regions.size)
             return Result(classification, detector, regions)
     
         }
@@ -368,11 +422,11 @@ internal object PanelPageTypeRouter {
                 // here (not globally): regular-grid pages such as page 06 must retain
                 // their independently detected side-by-side panels.
                 val mergedRowBands = rowBands?.let {
-                    PanelDetectionHorizontalBandMerge.merge(width, height, it)
+                    mergeCandidate("row_local", "mixed_preselection", it)
                 }
                 val mergedBandQuality = if (mergedRowBands != null && rowBands != null &&
                     mergedRowBands.size < rowBands.size) {
-                    PanelDetectionQualityEvaluator.assess(width, height, argb, mergedRowBands)
+                    assessCandidate("mixed_preselection_merged_bands", mergedRowBands)
                 } else null
                 val mergedFullWidth = mergedRowBands != null && mergedRowBands.size < (rowBands?.size ?: 0) &&
                     mergedRowBands.all { it.left == 0 && it.right == width }
@@ -382,7 +436,7 @@ internal object PanelPageTypeRouter {
                     bandCount in 2..4 &&
                     rowBands.all { it.left == 0 && it.right == width }
                 val bandQuality = if (hasOnlyFullWidthBands) {
-                    PanelDetectionQualityEvaluator.assess(width, height, argb, rowBands!!)
+                    assessCandidate("mixed_preselection_row_bands", rowBands!!)
                 } else null
                 if (mergedFullWidth && acceptedMergedReadingBands(mergedRowBands!!)) {
                     regions = mergedRowBands!!
@@ -398,13 +452,14 @@ internal object PanelPageTypeRouter {
                 // frames without forcing them into horizontal bands.
                 val topology = hybridTopologyCandidate
                 if (topology.size in 2..12) {
-                    regions = topology.map { Region(it.left, it.top, it.right, it.bottom) }
+                    regions = topology
                     detector = "hybrid_barrier_topology"
                 } else {
                     // Automatic Hough quadrilaterals produced no usable candidate
                     // on the current regression corpus. Keep the legacy page-10
                     // fallback and the subsequent three-band route unchanged while
                     // testing this detector's removal in isolation.
+                    traceSink?.engineInvoked("quadrilateral")
                     val legacy = PanelDetectionQuadrilateralEngine.detect(width, height)
                     if (legacy != null) {
                         regions = legacy.map { Region(it.left, it.top, it.right, it.bottom, it.polygon) }
@@ -434,7 +489,7 @@ internal object PanelPageTypeRouter {
                 // Prefer the two measured page-wide gutters over column-level crops.
                 val fullWidthBands = fullWidthBandCandidate
                 val fullWidthQuality = fullWidthBands?.let {
-                    PanelDetectionQualityEvaluator.assess(width, height, argb, it)
+                    assessCandidate("asymmetric_preselection_full_width_bands", it)
                 }
                 // ASYMMETRIC pages can contain adjacent panels that form a single
                 // horizontal reading band. Apply the merge only to this page class;
@@ -443,24 +498,24 @@ internal object PanelPageTypeRouter {
                     rowLocalCandidate
                 } else null
                 val asymmetricMerged = asymmetricRows?.let {
-                    PanelDetectionHorizontalBandMerge.merge(width, height, it)
+                    mergeCandidate("row_local", "asymmetric_preselection", it)
                 }
                 val asymmetricMergedQuality = if (asymmetricMerged != null && asymmetricRows != null &&
                     asymmetricMerged.size < asymmetricRows.size &&
                     asymmetricMerged.all { it.left == 0 && it.right == width }) {
-                    PanelDetectionQualityEvaluator.assess(width, height, argb, asymmetricMerged)
+                    assessCandidate("asymmetric_preselection_merged_rows", asymmetricMerged)
                 } else null
                 // Never replace an already convincing multi-panel result with
                 // three broad bands. The shortcut is only for pages where the
                 // normal topology engines cannot resolve the row contents.
                 val topologyProbe = topologyContactCandidate
                 val topologyProbeQuality = if (topologyProbe.size > 3) {
-                    PanelDetectionQualityEvaluator.assess(width, height, argb, topologyProbe)
+                    assessCandidate("asymmetric_preselection_topology_probe", topologyProbe)
                 } else null
                 val rowProbe = rowLocalCandidate
                 val hasBetterPanelLayout = (topologyProbe.size > 3 && topologyProbeQuality?.accepted == true) ||
                     (rowProbe != null && rowProbe.size > 3 &&
-                        PanelDetectionQualityEvaluator.assess(width, height, argb, rowProbe).accepted)
+                        assessCandidate("asymmetric_preselection_row_probe", rowProbe).accepted)
                 if (classification.type == PanelPageTypeClassifier.Type.ASYMMETRIC &&
                     asymmetricMerged != null && asymmetricMergedQuality?.accepted == true &&
                     !hasBetterPanelLayout) {
@@ -481,8 +536,8 @@ internal object PanelPageTypeRouter {
                 if (rowLocal != null) {
                     val rowBandCount = rowLocal.map { it.top to it.bottom }.distinct().size
                     val verticalSplits = rowLocal.size - rowBandCount
-                    val baseQuality = PanelDetectionQualityEvaluator.assess(width, height, argb, topologyRegions)
-                    val rowQuality = PanelDetectionQualityEvaluator.assess(width, height, argb, rowLocal)
+                    val baseQuality = assessCandidate("topology_contact_comparison", topologyRegions)
+                    val rowQuality = assessCandidate("row_local_comparison", rowLocal)
 
                     // If the row-local detector finds 2–4 clean, full-width bands,
                     // prefer that reading structure over a topology result that
@@ -509,34 +564,49 @@ internal object PanelPageTypeRouter {
         // Do not reconsider a result that already passes the quality gate. This keeps
         // manually reviewed/accepted layouts stable and limits the extra detector work
         // to pages where the current router has actually failed.
-        val routedQuality = PanelDetectionQualityEvaluator.assess(width, height, argb, routed.regions)
+        val routedQuality = assessCandidate("post_route_quality", routed.regions)
         if (routedQuality.accepted) return routed
 
+        val routerRescueParentId = candidateIdsByList?.get(routed.regions)
+        val routerRescueCandidateId = recordCandidate(
+            "router_rescue_input", routed.regions,
+            routerRescueParentId?.let { listOf(it) } ?: emptyList()
+        ).takeIf { traceSink != null }
         val rescueCandidates = listOf(
-            PanelDetectionCandidateSelector.Candidate("router", routed.regions),
-            PanelDetectionCandidateSelector.Candidate("row_local", rowLocalCandidate ?: emptyList()),
-            PanelDetectionCandidateSelector.Candidate("topology_contact", topologyContactCandidate),
+            PanelDetectionCandidateSelector.Candidate("router", routed.regions, routerRescueCandidateId),
+            PanelDetectionCandidateSelector.Candidate("row_local", rowLocalCandidate ?: emptyList(), candidateIdsBySource?.get("row_local")),
+            PanelDetectionCandidateSelector.Candidate("topology_contact", topologyContactCandidate, candidateIdsBySource?.get("topology_contact")),
             PanelDetectionCandidateSelector.Candidate(
                 "hybrid_topology",
-                hybridTopologyCandidate.map { Region(it.left, it.top, it.right, it.bottom) }
+                hybridTopologyCandidate, candidateIdsBySource?.get("hybrid_topology")
             ),
             PanelDetectionCandidateSelector.Candidate(
                 "three_band",
-                threeBandCandidate?.map { Region(it.left, it.top, it.right, it.bottom) } ?: emptyList()
+                threeBandCandidate ?: emptyList(), candidateIdsBySource?.get("three_band")
             ),
-            PanelDetectionCandidateSelector.Candidate("full_width_bands", fullWidthBandCandidate ?: emptyList()),
-            PanelDetectionCandidateSelector.Candidate("local_zone", localZoneCandidate ?: emptyList())
+            PanelDetectionCandidateSelector.Candidate("full_width_bands", fullWidthBandCandidate ?: emptyList(), candidateIdsBySource?.get("full_width_bands")),
+            PanelDetectionCandidateSelector.Candidate("local_zone", localZoneCandidate ?: emptyList(), candidateIdsBySource?.get("local_zone"))
         )
         val rescue = PanelDetectionCandidateSelector.select(
             width, height, argb, rescueCandidates,
-            PanelDetectionCandidateSelector.HIGH_QUALITY_RESCUE_POLICY
+            PanelDetectionCandidateSelector.HIGH_QUALITY_RESCUE_POLICY,
+            traceSink
         )
         if (rescue != null && rescue.detector != "router" &&
             rescue.accepted && rescue.qualityScore >= 0.90f) {
-            return routed.copy(
+            val rescuedId = rescueCandidates.firstOrNull { it.detector == rescue.detector }?.candidateId
+                ?: recordCandidate("high_quality_rescue_" + rescue.detector, rescue.regions)
+            if (rescuedId.isNotEmpty()) traceSink?.selector(rescuedId, "rescued", reason = "accepted_high_quality_rescue")
+            val result = routed.copy(
                 detector = "high_quality_rescue_${rescue.detector}",
                 regions = rescue.regions
             )
+            traceSink?.finish(result.detector, rescuedId, result.regions.size)
+            return result
+        }
+        if (rescue != null && rescue.detector != "router") {
+            val rejectedId = rescueCandidates.firstOrNull { it.detector == rescue.detector }?.candidateId
+            if (rejectedId != null) traceSink?.selector(rejectedId, "rescue_rejected", reason = "rescue_quality_or_stability_gate")
         }
         return routed
     }
