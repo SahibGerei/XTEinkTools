@@ -123,9 +123,12 @@ function mapConversionError(err: unknown, language: AppLanguage): string {
 }
 
 export function App() {
-  const [device, setDevice] = useState<DeviceId>(() => readPref<DeviceId>('xteink_device', 'x4'));
-  const [customWidth, setCustomWidth] = useState<number>(() => Number(readPref('xteink_custom_width', '480')) || 480);
-  const [customHeight, setCustomHeight] = useState<number>(() => Number(readPref('xteink_custom_height', '800')) || 800);
+  const [device, setDevice] = useState<DeviceId>(() => {
+    const saved = readPref<DeviceId>('xteink_device', 'x4');
+    return saved === CUSTOM_DEVICE_ID || DEVICE_PROFILES[saved] ? saved : 'x4';
+  });
+  const [customWidth, setCustomWidth] = useState<number>(() => Math.min(5000, Math.max(200, Math.round(Number(readPref('xteink_custom_width', '480')) || 480))));
+  const [customHeight, setCustomHeight] = useState<number>(() => Math.min(5000, Math.max(200, Math.round(Number(readPref('xteink_custom_height', '800')) || 800))));
   const [language, setLanguage] = useState<AppLanguage>(() =>
     readPref<AppLanguage>('xteink_language', detectInitialLanguage())
   );
