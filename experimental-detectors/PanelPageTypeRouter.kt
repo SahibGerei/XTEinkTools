@@ -238,10 +238,12 @@ internal object PanelPageTypeRouter {
         val classification = PanelPageTypeClassifier.classify(width, height, argb)
         traceSink?.classification(classification.type.name)
         val candidateIdsByList = IdentityHashMap<List<Region>, String>()
+        val candidateIdsBySource = mutableMapOf<String, String>()
         fun recordCandidate(source: String, candidateRegions: List<Region>, parents: List<String> = emptyList()): String {
             val sink = traceSink ?: return ""
             val id = sink.candidate(source, parents, candidateRegions)
             candidateIdsByList[candidateRegions] = id
+            candidateIdsBySource[source] = id
             return id
         }
         fun assessCandidate(stage: String, candidateRegions: List<Region>): PanelDetectionQualityEvaluator.Assessment {
@@ -267,8 +269,6 @@ internal object PanelPageTypeRouter {
             sink.merge(stage, parentId, outputId, candidateRegions, merged, indexedGroups)
             return merged
         }
-        var regions: List<Region>
-        var detector: String
         var regions: List<Region>
         var detector: String
 
@@ -362,6 +362,7 @@ internal object PanelPageTypeRouter {
         // only nominate a candidate; merging, coverage rejection, and fallback happen
         // once here, in the same order as before this refactor.
         fun finalizeSelection(initialRegions: List<Region>, initialDetector: String): Result {
+            recordCandidate("router_initial_" + initialDetector, initialRegions)
             var regions = initialRegions
             var detector = initialDetector
             // Preserve the manually reviewed five-panel topology baseline (page 17).
@@ -399,6 +400,8 @@ internal object PanelPageTypeRouter {
                 regions = fallback.first
                 detector = fallback.second
             }
+            val finalId = candidateIdsByList[regions] ?: recordCandidate("router_final_" + detector, regions)
+            traceSink?.finish(detector, finalId, regions.size)
             return Result(classification, detector, regions)
     
         }
@@ -563,30 +566,40 @@ internal object PanelPageTypeRouter {
         if (routedQuality.accepted) return routed
 
         val rescueCandidates = listOf(
-            PanelDetectionCandidateSelector.Candidate("router", routed.regions),
-            PanelDetectionCandidateSelector.Candidate("row_local", rowLocalCandidate ?: emptyList()),
-            PanelDetectionCandidateSelector.Candidate("topology_contact", topologyContactCandidate),
+            PanelDetectionCandidateSelector.Candidate("router", routed.regions, recordCandidate("router_rescue_input", routed.regions)),
+            PanelDetectionCandidateSelector.Candidate("row_local", rowLocalCandidate ?: emptyList(), candidateIdsBySource["row_local"]),
+            PanelDetectionCandidateSelector.Candidate("topology_contact", topologyContactCandidate, candidateIdsBySource["topology_contact"]),
             PanelDetectionCandidateSelector.Candidate(
                 "hybrid_topology",
-                hybridTopologyCandidate
+                hybridTopologyCandidate, candidateIdsBySource["hybrid_topology"]
             ),
             PanelDetectionCandidateSelector.Candidate(
                 "three_band",
-                threeBandCandidate ?: emptyList()
+                threeBandCandidate ?: emptyList(), candidateIdsBySource["three_band"]
             ),
-            PanelDetectionCandidateSelector.Candidate("full_width_bands", fullWidthBandCandidate ?: emptyList()),
-            PanelDetectionCandidateSelector.Candidate("local_zone", localZoneCandidate ?: emptyList())
+            PanelDetectionCandidateSelector.Candidate("full_width_bands", fullWidthBandCandidate ?: emptyList(), candidateIdsBySource["full_width_bands"]),
+            PanelDetectionCandidateSelector.Candidate("local_zone", localZoneCandidate ?: emptyList(), candidateIdsBySource["local_zone"])
         )
         val rescue = PanelDetectionCandidateSelector.select(
             width, height, argb, rescueCandidates,
-            PanelDetectionCandidateSelector.HIGH_QUALITY_RESCUE_POLICY
+            PanelDetectionCandidateSelector.HIGH_QUALITY_RESCUE_POLICY,
+            traceSink
         )
         if (rescue != null && rescue.detector != "router" &&
             rescue.accepted && rescue.qualityScore >= 0.90f) {
-            return routed.copy(
+            val rescuedId = rescueCandidates.firstOrNull { it.detector == rescue.detector }?.candidateId
+                ?: recordCandidate("high_quality_rescue_" + rescue.detector, rescue.regions)
+            if (rescuedId.isNotEmpty()) traceSink?.selector(rescuedId, "rescued", reason = "accepted_high_quality_rescue")
+            val result = routed.copy(
                 detector = "high_quality_rescue_${rescue.detector}",
                 regions = rescue.regions
             )
+            traceSink?.finish(result.detector, rescuedId, result.regions.size)
+            return result
+        }
+        if (rescue != null && rescue.detector != "router") {
+            val rejectedId = rescueCandidates.firstOrNull { it.detector == rescue.detector }?.candidateId
+            if (rejectedId != null) traceSink?.selector(rejectedId, "rescue_rejected", reason = "rescue_quality_or_stability_gate")
         }
         return routed
     }
