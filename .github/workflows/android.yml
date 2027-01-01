@@ -2,8 +2,18 @@ name: Android APK
 on:
   push:
     branches: [ main, experimental/alternative-panel-processing, release/0.2.0-onnx-bubbles, release/0.2.0-onnx-bubbles-ci ]
+    paths:
+      - "project-source.tar.gz"
+      - "patches/**"
+      - "scripts/**"
+      - "model-parts/**"
   pull_request:
     branches: [ main ]
+    paths:
+      - "project-source.tar.gz"
+      - "patches/**"
+      - "scripts/**"
+      - "model-parts/**"
   workflow_dispatch:
 
 permissions:
