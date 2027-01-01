@@ -217,11 +217,24 @@ class PanelRouterTraceFixtureTest {
             for (rtl in listOf(false, true)) {
                 val direction = if (rtl) "rtl" else "ltr"
                 val events = mutableListOf<String>()
-                val result = PanelDetectionTopologyContactEngine.detect(
-                    sampleWidth, sampleHeight, pixels, rtl,
-                    PanelDetectionTopologyContactEngine.TraceSink { stage, payload ->
-                        events += "{\"stage\":\"" + stage + "\",\"data\":" + payload + "}"
+                val maskDir = File(out, "masks")
+                assertTrue("mask output directory must be creatable", maskDir.mkdirs() || maskDir.isDirectory)
+                val traceSink = object : PanelDetectionTopologyContactEngine.TraceSink {
+                    override fun record(stage: String, payloadJson: String) {
+                        events += "{\\"stage\\":\\"" + stage + "\\",\\"data\\":" + payloadJson + "}"
                     }
+                    override fun recordBinary(name: String, bytes: ByteArray) {
+                        // LTR and RTL use the same barrier mask; retain one copy per fixture.
+                        if (!rtl) {
+                            val maskFile = File(maskDir, fixtureId + "-barriers.png")
+                            maskFile.writeBytes(bytes)
+                            events += "{\\"stage\\":\\"barrier_mask_export\\",\\"data\\":{\\"file\\":\\"" +
+                                maskFile.name + "\\",\\"format\\":\\"png-grayscale-8bit\\",\\"barriers\\":\\"black\\",\\"background\\":\\"white\\"}}"
+                        }
+                    }
+                }
+                val result = PanelDetectionTopologyContactEngine.detect(
+                    sampleWidth, sampleHeight, pixels, rtl, traceSink
                 )
                 val finalRegions = result.joinToString(",") { region ->
                     "{\"left\":${region.left},\"top\":${region.top},\"right\":${region.right},\"bottom\":${region.bottom}}"
