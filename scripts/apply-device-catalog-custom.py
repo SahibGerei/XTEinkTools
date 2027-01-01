@@ -59,10 +59,10 @@ replace_once(
     '                                    Text("\${deviceLabel(device, customWidthText, customHeightText)} · \${when(appLanguage) { "ru" -> "Русский"; "zh" -> "简体中文"; else -> "English" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)',
     "home device summary",
 )
-old_dropdown = '                    item { SettingDropdown(tr("Устройство", appLanguage), when(device) { "x3" -> "Xteink X3 · 528 × 792"; "x4pro" -> "Xteink X4 Pro · 480 × 800"; else -> "Xteink X4 · 480 × 800" }, listOf("Xteink X3 · 528 × 792", "Xteink X4 · 480 × 800", "Xteink X4 Pro · 480 × 800")) { device = when { it.startsWith("Xteink X3") -> "x3"; it.startsWith("Xteink X4 Pro") -> "x4pro"; else -> "x4" } } }'
+old_dropdown = '                    item { SettingDropdown(tr("Устройство", appLanguage), when(device) { "x3" -> "Xteink X3 · 528 × 792"; "x4pro" -> "Xteink X4 / X4 Pro · 480 × 800"; else -> "Xteink X4 / X4 Pro · 480 × 800" }, listOf("Xteink X3 · 528 × 792", "Xteink X4 · 480 × 800", "Xteink X4 Pro · 480 × 800")) { device = when { it.startsWith("Xteink X3") -> "x3"; it.startsWith("Xteink X4 Pro") -> "x4pro"; else -> "x4" } } }'
 new_dropdown = '''                    item {
                         val deviceOptions = listOf(
-                            "Xteink X3 · 528 × 792", "Xteink X4 · 480 × 800", "Xteink X4 Pro · 480 × 800",
+                            "Xteink X3 · 528 × 792", "Xteink X4 / X4 Pro · 480 × 800",
                             "Xteink X4 Ultra · 688 × 1144", "Boox Picco · 480 × 800",
                             "Metalio E Ink 4 · 480 × 800", "Metalio E Ink 4 Plus · 684 × 1216",
                             "Eegoread A4 · 552 × 768", "Custom resolution",
@@ -70,8 +70,7 @@ new_dropdown = '''                    item {
                         SettingDropdown(tr("Устройство", appLanguage), deviceLabel(device, customWidthText, customHeightText), deviceOptions) {
                             device = when (it) {
                                 "Xteink X3 · 528 × 792" -> "x3"
-                                "Xteink X4 · 480 × 800" -> "x4"
-                                "Xteink X4 Pro · 480 × 800" -> "x4pro"
+                                "Xteink X4 / X4 Pro · 480 × 800" -> "x4"
                                 "Xteink X4 Ultra · 688 × 1144" -> "x4-ultra"
                                 "Boox Picco · 480 × 800" -> "boox-picco"
                                 "Metalio E Ink 4 · 480 × 800" -> "metalio-eink-4"
