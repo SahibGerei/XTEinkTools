@@ -160,6 +160,7 @@ jobs:
           PY
 
       - name: Upload restored source for maintenance
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v6
         with:
           name: XTEinkTools-source-snapshot
@@ -171,12 +172,15 @@ jobs:
             gradle.properties
 
       - name: Build debug APK
+        if: github.event_name != 'pull_request'
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build release variant APK
+        if: github.event_name != 'pull_request'
         run: gradle --no-daemon :app:assembleRelease
 
       - name: Sign release APK with project keystore
+        if: github.event_name != 'pull_request'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -207,6 +211,7 @@ jobs:
           rm -f "$KEYSTORE" "$ALIGNED"
 
       - name: Prepare release artifacts
+        if: github.event_name != 'pull_request'
         run: |
           mkdir -p release-artifact
           # This release APK is signed with the persistent project keystore.
@@ -216,12 +221,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
             release-artifact/Xteink-CBZ-CBR-converter-0.2.1-alpha-unsigned.apk
 
+      - if: github.event_name != 'pull_request'
       - uses: actions/upload-artifact@v6
         with:
           name: Xteink-CBZ-CBR-converter-0.2.1-alpha-apks
           path: release-artifact/*.apk
           if-no-files-found: error
 
+      - if: github.event_name != 'pull_request'
       - uses: actions/upload-artifact@v6
         with:
           name: XTEinkTools-debug-apk
