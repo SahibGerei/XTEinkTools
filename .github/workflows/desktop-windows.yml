@@ -1,10 +1,10 @@
 name: Windows desktop app
-# Run checks on every relevant change. Build/store the portable EXE only for release commits
-# or when explicitly requested from workflow_dispatch.
+# Run checks on relevant changes. Build/store the portable EXE for release commits,
+# explicit workflow_dispatch requests, or build-portable commits on the feature branch.
 
 on:
   push:
-    branches: [desktop/windows]
+    branches: [desktop/windows, feature/device-catalog-custom-resolution-windows]
     paths:
       - "src/**"
       - "public/**"
@@ -15,6 +15,8 @@ on:
       - "vite.config.ts"
       - "index.html"
       - ".github/workflows/desktop-windows.yml"
+  pull_request:
+    branches: [desktop/windows]
   workflow_dispatch:
     inputs:
       build_portable:
@@ -40,11 +42,13 @@ jobs:
         run: bun run lint
       - name: Reading-order regression tests
         run: bun run test:reading-order
+      - name: Device catalogue regression tests
+        run: bun run test:device-catalog
       - name: Build single-file portable EXE
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')) }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'release:') || startsWith(github.event.head_commit.message, 'build-portable:'))) }}
         run: bun run desktop:dist
       - name: Verify portable EXE and bundled 7-Zip runtime
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')) }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'release:') || startsWith(github.event.head_commit.message, 'build-portable:'))) }}
         shell: pwsh
         run: |
           $exe = Get-ChildItem release -Filter "XteinkTools-*-x64.exe" | Select-Object -First 1
@@ -62,7 +66,7 @@ jobs:
           Write-Host "Created $($exe.FullName) ($([math]::Round($exe.Length / 1MB, 1)) MB)"
           Write-Host "Verified bundled 7-Zip runtime: $sevenZip and $sevenZipDll"
       - name: Upload single-file EXE
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release:')) }}
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_portable) || (github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'release:') || startsWith(github.event.head_commit.message, 'build-portable:'))) }}
         uses: actions/upload-artifact@v4
         with:
           name: xteink-tools-windows-portable

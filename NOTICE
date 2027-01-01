@@ -12,3 +12,14 @@ This project incorporates and adapts work from **cbz2xtc** by **srokl**:
 The original MIT copyright and permission notice is reproduced in [LICENSE](LICENSE). The Android application, interface, integration work and additional features in this repository are maintained separately from the upstream project.
 
 Thank you to srokl for the original implementation and for making it available to the community.
+
+## Banana Comic Converter — Micro eReader profile data
+
+The Micro eReader device profile catalogue is adapted from **Banana Comic Converter**:
+
+- Repository: https://github.com/seethroughme/Banana-Comic-Converter
+- Copyright: Copyright (c) 2026 seethroughme
+- License: MIT
+- The complete upstream MIT notice is reproduced in [licenses/Banana-Comic-Converter-MIT.txt](licenses/Banana-Comic-Converter-MIT.txt).
+
+Only the device names and screen-profile metadata are reused; the catalogue does not imply XTC/XTCH compatibility with non-Xteink devices.

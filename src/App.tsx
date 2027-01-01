@@ -23,7 +23,7 @@ import {
 } from './lib/fileSave';
 import type { DirectoryHandleLike } from './lib/fileSave';
 import { detectInitialLanguage, tr } from './lib/i18n';
-import { DEVICE_PROFILES, TOOLS } from './lib/types';
+import { CUSTOM_DEVICE_ID, DEVICE_PROFILES, TOOLS } from './lib/types';
 import type { PanelPageDescriptor } from './lib/converter';
 import type {
   AppLanguage,
@@ -110,7 +110,12 @@ function mapConversionError(err: unknown, language: AppLanguage): string {
 }
 
 export function App() {
-  const [device, setDevice] = useState<DeviceId>(() => readPref<DeviceId>('xteink_device', 'x4'));
+  const [device, setDevice] = useState<DeviceId>(() => {
+    const saved = readPref<DeviceId>('xteink_device', 'x4');
+    return saved === CUSTOM_DEVICE_ID || DEVICE_PROFILES[saved] ? saved : 'x4';
+  });
+  const [customWidth, setCustomWidth] = useState<string>(() => { const n = Number(readPref('xteink_custom_width', '480')); return Number.isInteger(n) && n >= 200 && n <= 5000 ? String(n) : '480'; });
+  const [customHeight, setCustomHeight] = useState<string>(() => { const n = Number(readPref('xteink_custom_height', '800')); return Number.isInteger(n) && n >= 200 && n <= 5000 ? String(n) : '800'; });
   const [language, setLanguage] = useState<AppLanguage>(() =>
     readPref<AppLanguage>('xteink_language', detectInitialLanguage())
   );
@@ -189,7 +194,9 @@ export function App() {
   const batchFilesInputRef = useRef<HTMLInputElement>(null);
   const batchFolderInputRef = useRef<HTMLInputElement>(null);
 
-  const profile = DEVICE_PROFILES[device];
+  const profile = device === CUSTOM_DEVICE_ID
+    ? { id: CUSTOM_DEVICE_ID, label: 'Custom', width: Number.isInteger(Number(customWidth)) && Number(customWidth) >= 200 && Number(customWidth) <= 5000 ? Number(customWidth) : 480, height: Number.isInteger(Number(customHeight)) && Number(customHeight) >= 200 && Number(customHeight) <= 5000 ? Number(customHeight) : 800 }
+    : DEVICE_PROFILES[device] ?? DEVICE_PROFILES.x4;
   const outW = profile.width;
   const outH = profile.height;
 
@@ -197,6 +204,8 @@ export function App() {
   useEffect(() => {
     writePref('xteink_device', device);
   }, [device]);
+  useEffect(() => { writePref('xteink_custom_width', customWidth); }, [customWidth]);
+  useEffect(() => { writePref('xteink_custom_height', customHeight); }, [customHeight]);
   useEffect(() => {
     writePref('xteink_language', language);
   }, [language]);
@@ -916,6 +925,10 @@ export function App() {
           <AppSettingsView
             device={device}
             onDeviceChange={setDevice}
+            customWidth={customWidth}
+            customHeight={customHeight}
+            onCustomWidthChange={setCustomWidth}
+            onCustomHeightChange={setCustomHeight}
             language={language}
             onLanguageChange={setLanguage}
             themeMode={themeMode}

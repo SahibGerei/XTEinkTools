@@ -12,7 +12,9 @@ The first page is kept as a complete cover and is not panel-segmented. Portrait 
 
 ## Platform features
 
-- Device profiles: X3 (528×792), X4 (480×800), X4 Pro (480×800).
+- **Micro eReader profiles:** Xteink X3 (528×792), X4 (480×800), X4 Pro (480×800), X4 Ultra (688×1144), Boox Picco (480×800), Metalio E Ink 4 (480×800), Metalio E Ink 4 Plus (684×1216), and Eegoread A4 (552×768).
+- **Custom resolution:** set width and height from 200 to 5000 px; values persist between launches.
+- Non-Xteink profiles define output dimensions only and do not guarantee XTC/XTCH compatibility with those readers.
 - XTC (1-bit) and XTCH (2-bit) output, with Stucki, Atkinson, Floyd–Steinberg and no-dithering options.
 - Preview, page positioning, orientation controls and reading-direction settings.
 - Batch conversion of multiple archives or folders.

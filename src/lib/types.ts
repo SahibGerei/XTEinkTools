@@ -1,6 +1,6 @@
 export type ToolKind = 'cbz' | 'pdf' | 'image' | 'video' | 'web' | 'compress' | 'panel';
 
-export type DeviceId = 'x3' | 'x4' | 'x4pro';
+export type DeviceId = string;
 export type AppLanguage = 'ru' | 'en' | 'zh';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type ScreenId = 'home' | 'settings' | 'batch' | 'appSettings';
@@ -13,17 +13,12 @@ export type ReadingOrientation = 'Portrait' | 'Landscape';
 export type PanelOrder = 'Комикс (слева направо)' | 'Манга (справа налево)';
 
 export interface DeviceProfile {
-  id: DeviceId;
-  label: string;
-  width: number;
-  height: number;
+  id: DeviceId; label: string; width: number; height: number;
+  diagonal?: number; display?: 'bw' | 'color';
 }
+import { DEVICE_PROFILES, DEVICE_PROFILE_GROUPS, CUSTOM_DEVICE_ID } from './deviceCatalog';
+export { DEVICE_PROFILES, DEVICE_PROFILE_GROUPS, CUSTOM_DEVICE_ID };
 
-export const DEVICE_PROFILES: Record<DeviceId, DeviceProfile> = {
-  x3: { id: 'x3', label: 'Xteink X3 · 528 × 792', width: 528, height: 792 },
-  x4: { id: 'x4', label: 'Xteink X4 · 480 × 800', width: 480, height: 800 },
-  x4pro: { id: 'x4pro', label: 'Xteink X4 Pro · 480 × 800', width: 480, height: 800 },
-};
 
 export interface ToolDef {
   titleKey: string;
