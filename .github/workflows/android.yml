@@ -140,11 +140,12 @@ jobs:
           "$RUNNER_TEMP/fixture-tools/bin/pip" install pillow
           mkdir -p "$RUNNER_TEMP/router-fixtures"
           "$RUNNER_TEMP/fixture-tools/bin/python" - <<'PY'
+          import os
           from pathlib import Path
           from PIL import Image
 
           source = Path("test-data/public/samples")
-          target = Path("$RUNNER_TEMP/router-fixtures")
+          target = Path(os.environ["RUNNER_TEMP"]) / "router-fixtures"
           fixtures = {
               "bleach_278_05": "M7_Bleach_Ch278_05.png",
               "bleach_278_08": "M7_Bleach_Ch278_08.png",
