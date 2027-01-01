@@ -23,5 +23,7 @@ jobs:
         run: bun run lint
       - name: Run reading-order regression tests
         run: bun run test:reading-order
+      - name: Run device catalogue regression tests
+        run: bun run test:device-catalog
       - name: Build web app
         run: bun run build
