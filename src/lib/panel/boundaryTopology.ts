@@ -23,6 +23,54 @@ export interface CandidateTopologyMetric {
   topologyScore: number;
 }
 
+
+function angleDistance(a: number, b: number): number {
+  const d = Math.abs(a - b) % 180;
+  return Math.min(d, 180 - d);
+}
+
+/**
+ * Collapse near-identical Hough segments before counting topology.
+ * Parallel gutter edges remain separate because their normal distance
+ * exceeds the small duplicate tolerance.
+ */
+export function deduplicateBoundaryCandidates(
+  candidates: PanelBoundaryCandidate[],
+  options: { angleToleranceDeg?: number; lineTolerancePx?: number; overlapRatio?: number } = {}
+): PanelBoundaryCandidate[] {
+  const angleTolerance = options.angleToleranceDeg ?? 2.5;
+  const lineTolerance = options.lineTolerancePx ?? 6;
+  const overlapRatio = options.overlapRatio ?? 0.7;
+  const ordered = [...candidates].sort((a, b) => b.confidence - a.confidence);
+  const kept: PanelBoundaryCandidate[] = [];
+
+  const geometry = (candidate: PanelBoundaryCandidate) => {
+    const angle = ((candidate.orientationDeg - 90) * Math.PI) / 180;
+    const nx = Math.cos(angle), ny = Math.sin(angle);
+    const tx = -ny, ty = nx;
+    const mx = (candidate.start.x + candidate.end.x) / 2;
+    const my = (candidate.start.y + candidate.end.y) / 2;
+    const offset = mx * nx + my * ny;
+    const a = candidate.start.x * tx + candidate.start.y * ty;
+    const b = candidate.end.x * tx + candidate.end.y * ty;
+    return { offset, lo: Math.min(a, b), hi: Math.max(a, b) };
+  };
+
+  for (const candidate of ordered) {
+    const g = geometry(candidate);
+    const duplicate = kept.some((other) => {
+      if (angleDistance(candidate.orientationDeg, other.orientationDeg) > angleTolerance) return false;
+      const o = geometry(other);
+      if (Math.abs(g.offset - o.offset) > lineTolerance) return false;
+      const overlap = Math.max(0, Math.min(g.hi, o.hi) - Math.max(g.lo, o.lo));
+      const shorter = Math.min(g.hi - g.lo, o.hi - o.lo);
+      return shorter > 0 && overlap / shorter >= overlapRatio;
+    });
+    if (!duplicate) kept.push(candidate);
+  }
+  return kept.sort((a, b) => a.id - b.id);
+}
+
 export interface PanelBoundaryTopology {
   intersections: BoundaryIntersection[];
   metrics: CandidateTopologyMetric[];
@@ -34,21 +82,22 @@ export function analyzePanelBoundaryTopology(
   width: number,
   height: number
 ): PanelBoundaryTopology {
+  const uniqueCandidates = deduplicateBoundaryCandidates(candidates);
   const intersections: BoundaryIntersection[] = [];
   const counts = new Map<number, {
     all: number; orthogonal: number; endpoint: number;
     tee: number; corner: number; crossing: number;
   }>();
-  for (const candidate of candidates) {
+  for (const candidate of uniqueCandidates) {
     counts.set(candidate.id, { all: 0, orthogonal: 0, endpoint: 0, tee: 0, corner: 0, crossing: 0 });
   }
 
-  for (let i = 0; i < candidates.length; i++) {
-    const a = candidates[i];
+  for (let i = 0; i < uniqueCandidates.length; i++) {
+    const a = uniqueCandidates[i];
     const ax = a.end.x - a.start.x;
     const ay = a.end.y - a.start.y;
-    for (let j = i + 1; j < candidates.length; j++) {
-      const b = candidates[j];
+    for (let j = i + 1; j < uniqueCandidates.length; j++) {
+      const b = uniqueCandidates[j];
       const bx = b.end.x - b.start.x;
       const by = b.end.y - b.start.y;
       const denominator = ax * by - ay * bx;
@@ -85,7 +134,7 @@ export function analyzePanelBoundaryTopology(
   }
 
   const margin = Math.max(8, Math.min(width, height) * 0.025);
-  const metrics = candidates.map((candidate) => {
+  const metrics = uniqueCandidates.map((candidate) => {
     const count = counts.get(candidate.id)!;
     const frameEndpoints = [candidate.start, candidate.end].filter((point) =>
       point.x <= margin || point.x >= width - 1 - margin ||
