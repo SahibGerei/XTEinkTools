@@ -12,11 +12,10 @@ import {
 } from 'lucide-react';
 import { tr } from '../lib/i18n';
 import { TOOLS } from '../lib/types';
-import type { AppLanguage, DeviceId, DeviceProfile, ToolDef, ToolKind } from '../lib/types';
+import type { AppLanguage, DeviceProfile, ToolDef, ToolKind } from '../lib/types';
 
 interface HomeViewProps {
   language: AppLanguage;
-  device: DeviceId;
   profile: DeviceProfile;
   savedFolderName: string | null;
   folderPickerSupported: boolean;
@@ -48,7 +47,6 @@ function ToolIcon({ kind }: { kind: ToolKind }) {
 
 export function HomeView({
   language,
-  device,
   profile,
   savedFolderName,
   folderPickerSupported,
