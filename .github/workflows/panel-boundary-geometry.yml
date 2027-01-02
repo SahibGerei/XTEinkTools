@@ -7,6 +7,7 @@ on:
     paths:
       - "src/lib/panel/boundaryGeometry.ts"
       - "tests/panelBoundaryGeometry.test.ts"
+      - "scripts/**"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/panel-boundary-geometry.yml"
@@ -21,13 +22,39 @@ jobs:
     steps:
       - name: Checkout experiment branch
         uses: actions/checkout@v4
+      - name: Checkout pinned real-page regression fixtures
+        uses: actions/checkout@v4
+        with:
+          repository: SahibGerei/XTEinkTools-test-data
+          ref: 6f91caccbc1c84eaf3eb77775bceb37fc159f972
+          token: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
+          path: test-data
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Install dependencies
         run: bun install
+      - name: Install image tooling
+        run: python -m pip install Pillow
       - name: Type-check
         run: bun run lint
       - name: Run panel geometry synthetic tests
         run: bun run test:panel-geometry
+      - name: Prepare real-page fixtures
+        run: python scripts/prepare-panel-geometry-fixtures.py
+      - name: Analyze real-page boundary candidates
+        run: bun scripts/run-panel-geometry-real.ts
+      - name: Render diagnostic overlays
+        run: python scripts/render-panel-geometry-overlays.py
+      - name: Upload real-page geometry diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel-boundary-real-page-diagnostics
+          path: panel-geometry-work/
+          if-no-files-found: error
+          retention-days: 14
