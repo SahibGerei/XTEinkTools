@@ -47,7 +47,7 @@ export function deduplicateBoundaryCandidates(
   const geometry = (candidate: PanelBoundaryCandidate) => {
     const angle = ((candidate.orientationDeg - 90) * Math.PI) / 180;
     let nx = Math.cos(angle), ny = Math.sin(angle);
-    if (nx < -1e-8 || (Math.abs(nx) <= 1e-8 && ny < 0)) { nx = -nx; ny = -ny; }
+    if (Math.abs(ny) > Math.abs(nx) ? ny < 0 : nx < 0) { nx = -nx; ny = -ny; }
     const tx = -ny, ty = nx;
     const mx = (candidate.start.x + candidate.end.x) / 2;
     const my = (candidate.start.y + candidate.end.y) / 2;
