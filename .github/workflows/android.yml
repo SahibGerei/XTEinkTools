@@ -186,6 +186,47 @@ jobs:
           XTEINK_ROUTER_TRACE_OUTPUT_DIR: ${{ github.workspace }}/router-traces
         run: gradle --no-daemon :app:testDebugUnitTest
 
+      - name: Verify custom-order lineage JUnit result
+        run: |
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          result_dir = Path("app/build/test-results/testDebugUnitTest")
+          reports = sorted(result_dir.rglob("*.xml")) if result_dir.exists() else []
+          if not reports:
+              raise SystemExit(f"No JUnit XML reports found under {result_dir}")
+
+          matches = []
+          for report in reports:
+              try:
+                  root = ET.parse(report).getroot()
+              except ET.ParseError as error:
+                  raise SystemExit(f"Invalid JUnit XML in {report}: {error}")
+              for case in root.iter("testcase"):
+                  if case.attrib.get("name") == "assertsCustomOrderFragmentMergeLineage":
+                      matches.append((report, case))
+
+          if len(matches) != 1:
+              raise SystemExit(
+                  "Expected exactly one JUnit testcase named "
+                  f"assertsCustomOrderFragmentMergeLineage, found {len(matches)}"
+              )
+
+          report, case = matches[0]
+          problems = [node.tag for node in case if node.tag in ("failure", "error", "skipped")]
+          if problems:
+              raise SystemExit(
+                  f"Lineage JUnit testcase did not pass ({', '.join(problems)}): {report}"
+              )
+
+          print(
+              "PASSED: assertsCustomOrderFragmentMergeLineage "
+              f"(class={case.attrib.get('classname', 'unknown')}, report={report})"
+          )
+          PY
+
       - name: Validate router trace JSON syntax
         run: |
           python3 - <<'PY'
@@ -206,6 +247,7 @@ jobs:
         with:
           name: android-router-trace-v1.1
           path: |
+            app/build/test-results/testDebugUnitTest/**/*.xml
             router-traces/*.json
             router-traces/merge-ablation/*.json
             router-traces/counterfactual/*.json
