@@ -1,0 +1,38 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { detectPanelBoundaryGeometry } from '../src/lib/panel/boundaryGeometry';
+
+type Fixture = { name: string; width: number; height: number; raw: string };
+const root = 'panel-geometry-work';
+const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')) as Fixture[];
+const results = [];
+
+for (const fixture of manifest) {
+  const bytes = readFileSync(join(root, fixture.raw));
+  const expectedBytes = fixture.width * fixture.height * 4;
+  if (bytes.length !== expectedBytes) {
+    throw new Error(`${fixture.name}: expected ${expectedBytes} RGBA bytes, got ${bytes.length}`);
+  }
+
+  const pixels = new Uint32Array(fixture.width * fixture.height);
+  for (let i = 0, p = 0; i < pixels.length; i++, p += 4) {
+    pixels[i] = (
+      (bytes[p + 3] << 24) |
+      (bytes[p] << 16) |
+      (bytes[p + 1] << 8) |
+      bytes[p + 2]
+    ) >>> 0;
+  }
+
+  const candidates = detectPanelBoundaryGeometry(fixture.width, fixture.height, pixels);
+  results.push({
+    name: fixture.name,
+    width: fixture.width,
+    height: fixture.height,
+    candidateCount: candidates.length,
+    candidates,
+  });
+  console.log(`${fixture.name}: ${candidates.length} candidate boundaries`);
+}
+
+writeFileSync(join(root, 'results.json'), JSON.stringify(results, null, 2));
