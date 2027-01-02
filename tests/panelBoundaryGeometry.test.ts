@@ -83,6 +83,7 @@ describe('panel boundary geometry experiment', () => {
     const base = candidate(1, 420, 40, 600, 0.95);
     const nearDuplicate: PanelBoundaryCandidate = {
       ...candidate(2, 423, 42, 598, 0.8),
+      start: { x: 42, y: 417 }, end: { x: 598, y: 429 },
       orientationDeg: 1.2,
     };
     const secondGutterEdge = candidate(3, 438, 40, 600, 0.9);
@@ -92,8 +93,8 @@ describe('panel boundary geometry experiment', () => {
 
   test('near-duplicate candidates do not multiply topology junction evidence', () => {
     const horizontal = candidate(1, 420, 40, 600, 0.95);
-    const duplicateA: PanelBoundaryCandidate = { ...candidate(2, 422, 42, 598, 0.8), orientationDeg: 1 };
-    const duplicateB: PanelBoundaryCandidate = { ...candidate(3, 419, 45, 595, 0.7), orientationDeg: 179 };
+    const duplicateA: PanelBoundaryCandidate = { ...candidate(2, 422, 42, 598, 0.8), start: { x: 42, y: 417 }, end: { x: 598, y: 427 }, orientationDeg: 1 };
+    const duplicateB: PanelBoundaryCandidate = { ...candidate(3, 419, 45, 595, 0.7), start: { x: 45, y: 424 }, end: { x: 595, y: 414 }, orientationDeg: 179 };
     const vertical: PanelBoundaryCandidate = {
       ...candidate(4, 0, 0, 0),
       start: { x: 320, y: 180 }, end: { x: 320, y: 760 },
