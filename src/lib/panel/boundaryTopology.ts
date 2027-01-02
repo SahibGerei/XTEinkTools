@@ -10,9 +10,21 @@ export interface BoundaryIntersection {
   bEndpoint: boolean;
 }
 
+export interface BoundaryJunctionCluster {
+  candidateId: number;
+  x: number;
+  y: number;
+  kind: 'crossing' | 'tee' | 'corner';
+  partnerIds: number[];
+  pairCount: number;
+}
+
 export interface CandidateTopologyMetric {
   candidateId: number;
+  /** Number of spatially distinct intersection clusters on this candidate. */
   intersections: number;
+  /** Raw pair count, retained to expose duplicate/noisy evidence. */
+  pairIntersections: number;
   orthogonalIntersections: number;
   endpointIntersections: number;
   teeIntersections: number;
@@ -22,7 +34,6 @@ export interface CandidateTopologyMetric {
   junctionPurity: number;
   topologyScore: number;
 }
-
 
 function angleDistance(a: number, b: number): number {
   const d = Math.abs(a - b) % 180;
@@ -72,8 +83,62 @@ export function deduplicateBoundaryCandidates(
   return kept.sort((a, b) => a.id - b.id);
 }
 
+interface CandidateEvent {
+  x: number;
+  y: number;
+  partnerId: number;
+  angleDeg: number;
+  kind: 'crossing' | 'tee' | 'corner';
+  endpoint: boolean;
+}
+
+function clusterCandidateEvents(
+  candidateId: number,
+  events: CandidateEvent[],
+  tolerancePx: number
+): BoundaryJunctionCluster[] {
+  const ordered = [...events].sort((a, b) => a.x - b.x || a.y - b.y);
+  const clusters: Array<{ events: CandidateEvent[]; x: number; y: number }> = [];
+  for (const event of ordered) {
+    let best: typeof clusters[number] | undefined;
+    let bestDistance = Infinity;
+    for (const cluster of clusters) {
+      const distance = Math.hypot(event.x - cluster.x, event.y - cluster.y);
+      if (distance <= tolerancePx && distance < bestDistance) {
+        best = cluster;
+        bestDistance = distance;
+      }
+    }
+    if (best) {
+      best.events.push(event);
+      best.x = best.events.reduce((sum, item) => sum + item.x, 0) / best.events.length;
+      best.y = best.events.reduce((sum, item) => sum + item.y, 0) / best.events.length;
+    } else {
+      clusters.push({ events: [event], x: event.x, y: event.y });
+    }
+  }
+
+  return clusters.map((cluster) => {
+    const kinds = cluster.events.map((event) => event.kind);
+    const kind = kinds.includes('corner') ? 'corner'
+      : kinds.includes('tee') ? 'tee'
+      : 'crossing';
+    return {
+      candidateId,
+      x: cluster.x,
+      y: cluster.y,
+      kind,
+      partnerIds: [...new Set(cluster.events.map((event) => event.partnerId))].sort((a, b) => a - b),
+      pairCount: cluster.events.length,
+    };
+  });
+}
+
 export interface PanelBoundaryTopology {
+  /** Original pairwise intersections, intentionally retained for audit. */
   intersections: BoundaryIntersection[];
+  /** Spatially clustered nodes, one list entry per candidate/node association. */
+  uniqueJunctions: BoundaryJunctionCluster[];
   metrics: CandidateTopologyMetric[];
 }
 
@@ -81,17 +146,14 @@ export interface PanelBoundaryTopology {
 export function analyzePanelBoundaryTopology(
   candidates: PanelBoundaryCandidate[],
   width: number,
-  height: number
+  height: number,
+  options: { junctionTolerancePx?: number } = {}
 ): PanelBoundaryTopology {
+  const tolerancePx = options.junctionTolerancePx ?? 10;
   const uniqueCandidates = deduplicateBoundaryCandidates(candidates);
   const intersections: BoundaryIntersection[] = [];
-  const counts = new Map<number, {
-    all: number; orthogonal: number; endpoint: number;
-    tee: number; corner: number; crossing: number;
-  }>();
-  for (const candidate of uniqueCandidates) {
-    counts.set(candidate.id, { all: 0, orthogonal: 0, endpoint: 0, tee: 0, corner: 0, crossing: 0 });
-  }
+  const events = new Map<number, CandidateEvent[]>();
+  for (const candidate of uniqueCandidates) events.set(candidate.id, []);
 
   for (let i = 0; i < uniqueCandidates.length; i++) {
     const a = uniqueCandidates[i];
@@ -121,43 +183,50 @@ export function analyzePanelBoundaryTopology(
         : 'crossing';
       intersections.push({ candidateIds: [a.id, b.id], x, y, angleDeg, kind, aEndpoint, bEndpoint });
 
-      const aMetric = counts.get(a.id)!;
-      const bMetric = counts.get(b.id)!;
-      for (const [metric, isEndpoint] of [[aMetric, aEndpoint], [bMetric, bEndpoint]] as const) {
-        metric.all++;
-        if (angleDeg >= 30 && angleDeg <= 150) metric.orthogonal++;
-        if (isEndpoint) metric.endpoint++;
-        if (kind === 'tee') metric.tee++;
-        else if (kind === 'corner') metric.corner++;
-        else metric.crossing++;
-      }
+      events.get(a.id)!.push({ x, y, partnerId: b.id, angleDeg, kind, endpoint: aEndpoint });
+      events.get(b.id)!.push({ x, y, partnerId: a.id, angleDeg, kind, endpoint: bEndpoint });
     }
   }
 
+  const uniqueJunctions = uniqueCandidates.flatMap((candidate) =>
+    clusterCandidateEvents(candidate.id, events.get(candidate.id)!, tolerancePx)
+  );
   const margin = Math.max(8, Math.min(width, height) * 0.025);
   const metrics = uniqueCandidates.map((candidate) => {
-    const count = counts.get(candidate.id)!;
+    const candidateEvents = events.get(candidate.id)!;
+    const clusters = uniqueJunctions.filter((junction) => junction.candidateId === candidate.id);
+    const orthogonalIntersections = clusters.filter((cluster) =>
+      candidateEvents.some((event) =>
+        cluster.partnerIds.includes(event.partnerId) &&
+        Math.hypot(event.x - cluster.x, event.y - cluster.y) <= tolerancePx &&
+        event.angleDeg >= 30 && event.angleDeg <= 150
+      )
+    ).length;
+    const endpointIntersections = clusters.filter((cluster) =>
+      candidateEvents.some((event) => event.endpoint &&
+        Math.hypot(event.x - cluster.x, event.y - cluster.y) <= tolerancePx)
+    ).length;
+    const teeIntersections = clusters.filter((cluster) => cluster.kind === 'tee').length;
+    const cornerIntersections = clusters.filter((cluster) => cluster.kind === 'corner').length;
+    const crossingIntersections = clusters.filter((cluster) => cluster.kind === 'crossing').length;
     const frameEndpoints = [candidate.start, candidate.end].filter((point) =>
       point.x <= margin || point.x >= width - 1 - margin ||
       point.y <= margin || point.y >= height - 1 - margin
     ).length;
-    // Interior X-crossings are common in artwork and should not count as panel
-    // junction evidence. Prefer T-junctions and shared corners instead.
-    const junctionCount = count.tee + count.corner;
-    const junctionPurity = junctionCount / Math.max(1, junctionCount + count.crossing);
-    // Use a ratio instead of an unbounded junction sum: dense artwork can
-    // create many accidental T contacts and must not saturate every score.
+    const junctionCount = teeIntersections + cornerIntersections;
+    const junctionPurity = junctionCount / Math.max(1, junctionCount + crossingIntersections);
     const junctionSupport = junctionCount / (junctionCount + 6);
     const frameSupport = frameEndpoints > 0 ? 1 : 0.75;
     const topologyScore = junctionPurity * junctionSupport * frameSupport;
     return {
       candidateId: candidate.id,
-      intersections: count.all,
-      orthogonalIntersections: count.orthogonal,
-      endpointIntersections: count.endpoint,
-      teeIntersections: count.tee,
-      cornerIntersections: count.corner,
-      crossingIntersections: count.crossing,
+      intersections: clusters.length,
+      pairIntersections: candidateEvents.length,
+      orthogonalIntersections,
+      endpointIntersections,
+      teeIntersections,
+      cornerIntersections,
+      crossingIntersections,
       frameEndpoints,
       junctionPurity,
       topologyScore,
@@ -168,5 +237,5 @@ export function analyzePanelBoundaryTopology(
     b.cornerIntersections - a.cornerIntersections
   );
 
-  return { intersections, metrics };
+  return { intersections, uniqueJunctions, metrics };
 }

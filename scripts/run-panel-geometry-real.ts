@@ -41,7 +41,7 @@ for (const fixture of manifest) {
     corridors: grouping.corridors,
     topology,
   });
-  console.log(`${fixture.name}: ${candidates.length} candidates, ${grouping.corridors.length} paired corridors, ${topology.intersections.length} intersections, ${grouping.frameCandidateIds.length} frame-like lines`);
+  const uniqueNodes = topology.uniqueJunctions.length;\n  const rawPairs = topology.intersections.length;\n  console.log(`${fixture.name}: ${candidates.length} candidates, ${grouping.corridors.length} paired corridors, ${rawPairs} raw pairs, ${uniqueNodes} candidate-node clusters, ${grouping.frameCandidateIds.length} frame-like lines`);
 }
 
 writeFileSync(join(root, 'results.json'), JSON.stringify(results, null, 2));
