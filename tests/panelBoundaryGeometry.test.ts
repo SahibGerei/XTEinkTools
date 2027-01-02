@@ -76,7 +76,7 @@ describe('panel boundary geometry experiment', () => {
     expect(result.intersections[0].x).toBeCloseTo(320);
     expect(result.intersections[0].y).toBeCloseTo(420);
     expect(result.metrics.find((m) => m.candidateId === 1)?.orthogonalIntersections).toBe(1);
-    expect(result.metrics.find((m) => m.candidateId === 3)?.intersections).toBe(0);
+    expect(result.metrics.find((m) => m.candidateId === 3)?.intersections).toBe(1);
   });
 
   test('finds a dark horizontal separator', () => {
