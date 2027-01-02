@@ -21,3 +21,14 @@ export const DEVICE_PROFILES: Record<string, DeviceProfile> = Object.fromEntries
   DEVICE_PROFILE_GROUPS.flatMap((group) => group.profiles).map((profile) => [profile.id, profile])
 ) as Record<string, DeviceProfile>;
 export const CUSTOM_DEVICE_ID = 'custom';
+
+
+/** Resolve a selectable profile, including the user-defined Custom profile. */
+export function resolveDeviceProfile(deviceId: string, customWidth: number, customHeight: number): DeviceProfile {
+  if (deviceId === CUSTOM_DEVICE_ID) {
+    const width = Number.isInteger(customWidth) && customWidth >= 200 && customWidth <= 5000 ? customWidth : 480;
+    const height = Number.isInteger(customHeight) && customHeight >= 200 && customHeight <= 5000 ? customHeight : 800;
+    return { id: CUSTOM_DEVICE_ID, label: `Custom (${width} × ${height})`, width, height };
+  }
+  return DEVICE_PROFILES[deviceId] ?? DEVICE_PROFILES.x4!;
+}
