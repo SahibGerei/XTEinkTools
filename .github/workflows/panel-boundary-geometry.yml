@@ -6,6 +6,7 @@ on:
       - experiment/panel-boundary-geometry
     paths:
       - "src/lib/panel/boundaryGeometry.ts"
+      - "src/lib/panel/boundaryCorridors.ts"
       - "tests/panelBoundaryGeometry.test.ts"
       - "scripts/**"
       - "package.json"

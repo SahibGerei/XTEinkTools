@@ -15,6 +15,8 @@ export interface PanelBoundaryCorridor {
   sideActivity: number;
   /** Balance of texture on both flanks, normalized to 0..1. */
   flankBalance: number;
+  /** Absolute luminance difference between the two corridor flanks, normalized to 0..1. */
+  flankContrast: number;
   /** Combined evidence that the corridor separates two content regions. */
   separationScore: number;
 }
