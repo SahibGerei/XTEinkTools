@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { detectPanelBoundaryGeometry, type PanelBoundaryCandidate } from '../src/lib/panel/boundaryGeometry';
 import { groupBoundaryCorridors } from '../src/lib/panel/boundaryCorridors';
 import { analyzePanelBoundaryTopology, deduplicateBoundaryCandidates } from '../src/lib/panel/boundaryTopology';
+import { scorePageCorridorCompatibility } from '../src/lib/panel/pageCorridorCompatibility';
 
 function image(width: number, height: number, color = 0xffeeeeee): Uint32Array {
   return new Uint32Array(width * height).fill(color);
@@ -106,6 +107,20 @@ describe('panel boundary geometry experiment', () => {
     expect(result.metrics.find((metric) => metric.candidateId === 1)?.intersections).toBe(1);
   });
 
+  test('rewards T-junction page layouts and penalizes duplicate corridors', () => {
+    const makeCorridor = (id: number, x1: number, y1: number, x2: number, y2: number) => ({
+      id, edgeIds: [id * 2, id * 2 + 1] as [number, number], start: { x: x1, y: y1 }, end: { x: x2, y: y2 },
+      width: 18, overlapRatio: 0.9, confidence: 0.7, uniformity: 0.8, sideActivity: 0.6,
+      flankBalance: 0.8, flankContrast: 0.1, separationScore: 0.5,
+    });
+    const corridors = [makeCorridor(1, 40, 300, 600, 300), makeCorridor(2, 320, 300, 320, 700), makeCorridor(3, 40, 308, 600, 308)];
+    const structure = corridors.map((item) => ({ corridorId: item.id, endpointJunctions: 0, internalJunctions: 0, internalCrossings: 0, endpointSupport: 0, crossingRate: 0, structuralScore: 0.7 }));
+    const result = scorePageCorridorCompatibility(corridors, structure);
+    expect(result.pairs.some((pair) => pair.relation === 'junction')).toBe(true);
+    expect(result.pairs.some((pair) => pair.relation === 'parallel-overlap')).toBe(true);
+    expect(result.metrics.find((item) => item.corridorId === 3)!.pageScore).toBeLessThan(0.7);
+    expect(result.metrics.find((item) => item.corridorId === 2)!.pageScore).toBeGreaterThan(0.7);
+  });
   test('finds a dark horizontal separator', () => {
     const w = 640, h = 900;
     const pixels = image(w, h);
