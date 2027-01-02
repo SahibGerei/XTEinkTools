@@ -294,7 +294,7 @@ class PanelRouterTraceFixtureTest {
         val expectedSources = setOf("source-5", "source-7", "source-8")
         val expectedBox = listOf(100, 623, 409, 1254)
         val regionPattern = Regex(
-            """\\{"region_id":"[^"]+","source_region_ids":\\[([^\\]]*)\\],"bbox":\\{"left":(\\d+),"top":(\\d+),"right":(\\d+),"bottom":(\\d+)\\}\\}"""
+            """\{"region_id":"[^"]+","source_region_ids":\[([^\]]*)\],"bbox":\{"left":(\d+),"top":(\d+),"right":(\d+),"bottom":(\d+)\}\}"""
         )
 
         for (rtl in listOf(false, true)) {
@@ -320,9 +320,10 @@ class PanelRouterTraceFixtureTest {
                 "Expected merged bbox $expectedBox not found in final lineage ($direction)",
                 matching != null
             )
-            val actualSources = Regex("\\\"(source-\\d+)\\\"")
-                .findAll(matching!!.groupValues[1])
-                .map { it.groupValues[1] }
+            val actualSources = matching!!.groupValues[1]
+                .split(",")
+                .map { it.trim().removeSurrounding("\"") }
+                .filter { it.isNotEmpty() }
                 .toSet()
             assertTrue(
                 "Lineage for bbox $expectedBox was $actualSources, expected exactly $expectedSources ($direction)",
