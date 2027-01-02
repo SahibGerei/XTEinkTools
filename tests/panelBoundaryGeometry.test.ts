@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { detectPanelBoundaryGeometry } from '../src/lib/panel/boundaryGeometry';
+import { detectPanelBoundaryGeometry, type PanelBoundaryCandidate } from '../src/lib/panel/boundaryGeometry';
+import { groupBoundaryCorridors } from '../src/lib/panel/boundaryCorridors';
 
 function image(width: number, height: number, color = 0xffeeeeee): Uint32Array {
   return new Uint32Array(width * height).fill(color);
@@ -51,6 +52,14 @@ function closestOrientation(
   );
 }
 
+function candidate(id: number, y: number, x1 = 40, x2 = 600, confidence = 0.8): PanelBoundaryCandidate {
+  return {
+    id, start: { x: x1, y }, end: { x: x2, y }, orientationDeg: 0,
+    length: x2 - x1, support: 100, coverage: 0.8, continuity: 0.7,
+    gapRatio: 0.2, sideContrast: 0.8, confidence,
+  };
+}
+
 describe('panel boundary geometry experiment', () => {
   test('finds a dark horizontal separator', () => {
     const w = 640, h = 900;
@@ -79,5 +88,36 @@ describe('panel boundary geometry experiment', () => {
     const horizontal = found.find((item) => Math.abs(item.orientationDeg) <= 4 || Math.abs(item.orientationDeg - 180) <= 4);
     expect(horizontal).toBeDefined();
     expect(horizontal!.gapRatio).toBeGreaterThan(0.05);
+  });
+
+  test('groups two parallel gutter edges into one centered corridor', () => {
+    const result = groupBoundaryCorridors([candidate(4, 420), candidate(9, 438)], 640, 900);
+    expect(result.corridors).toHaveLength(1);
+    expect(result.corridors[0].edgeIds).toEqual([4, 9]);
+    expect(result.corridors[0].width).toBeCloseTo(18);
+    expect(result.corridors[0].start.y).toBeCloseTo(429);
+  });
+
+  test('groups overlapping slanted edges, but leaves a short unrelated stroke alone', () => {
+    const a = candidate(1, 200, 80, 560);
+    const b: PanelBoundaryCandidate = {
+      ...candidate(2, 0, 100, 550),
+      start: { x: 100, y: 218 }, end: { x: 550, y: 668 },
+      orientationDeg: 45, length: Math.hypot(450, 450),
+    };
+    const short = candidate(3, 500, 300, 360);
+    const result = groupBoundaryCorridors([a, b, short], 640, 900);
+    expect(result.corridors).toHaveLength(0);
+    expect(result.unpairedCandidateIds).toContain(1);
+    expect(result.unpairedCandidateIds).toContain(2);
+    expect(result.unpairedCandidateIds).toContain(3);
+  });
+
+  test('does not pair nearby lines with insufficient projection overlap', () => {
+    const result = groupBoundaryCorridors([
+      candidate(1, 300, 30, 260),
+      candidate(2, 318, 390, 610),
+    ], 640, 900);
+    expect(result.corridors).toHaveLength(0);
   });
 });

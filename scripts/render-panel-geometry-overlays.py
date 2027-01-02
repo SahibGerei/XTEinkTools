@@ -11,17 +11,29 @@ for result in results:
     with Image.open(source) as image:
         output = image.convert("RGB")
     draw = ImageDraw.Draw(output)
+
+    frame_ids = set(result.get("frameCandidateIds", []))
     for candidate in result["candidates"]:
-        strong = candidate["confidence"] >= 0.55
-        color = (34, 197, 94) if strong else (245, 158, 11)
         start = tuple(candidate["start"].values())
         end = tuple(candidate["end"].values())
-        draw.line((start, end), fill=color, width=4 if strong else 3)
+        if candidate["id"] in frame_ids:
+            color, line_width = (130, 130, 130), 2
+        else:
+            color = (245, 158, 11) if candidate["confidence"] < 0.55 else (80, 150, 210)
+            line_width = 2
+        draw.line((start, end), fill=color, width=line_width)
+
+    for corridor in result.get("corridors", []):
+        start = tuple(corridor["start"].values())
+        end = tuple(corridor["end"].values())
+        color = (34, 197, 94)
+        draw.line((start, end), fill=color, width=6)
         mx = (start[0] + end[0]) / 2
         my = (start[1] + end[1]) / 2
-        label = f'#{candidate["id"]} {candidate["confidence"]:.0%} gap {candidate["gapRatio"]:.0%}'
+        label = f'G{corridor["id"]} {corridor["width"]:.0f}px · {corridor["confidence"]:.0%}'
         box = draw.textbbox((mx, my), label, font=font)
         draw.rectangle((box[0]-3, box[1]-2, box[2]+3, box[3]+2), fill=(0, 0, 0))
         draw.text((mx, my), label, fill=color, font=font)
+
     output.save(ROOT / f'{Path(result["name"]).stem}-overlay.png')
-    print(f'Wrote overlay for {result["name"]}: {result["candidateCount"]} candidates')
+    print(f'Wrote overlay for {result["name"]}: {result["candidateCount"]} candidates, {result.get("corridorCount", 0)} corridors')
