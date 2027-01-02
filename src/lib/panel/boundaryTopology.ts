@@ -5,7 +5,9 @@ export interface BoundaryIntersection {
   x: number;
   y: number;
   angleDeg: number;
-  nearEndpoint: boolean;
+  kind: 'crossing' | 'tee' | 'corner';
+  aEndpoint: boolean;
+  bEndpoint: boolean;
 }
 
 export interface CandidateTopologyMetric {
@@ -13,6 +15,9 @@ export interface CandidateTopologyMetric {
   intersections: number;
   orthogonalIntersections: number;
   endpointIntersections: number;
+  teeIntersections: number;
+  cornerIntersections: number;
+  crossingIntersections: number;
   frameEndpoints: number;
   topologyScore: number;
 }
@@ -29,8 +34,13 @@ export function analyzePanelBoundaryTopology(
   height: number
 ): PanelBoundaryTopology {
   const intersections: BoundaryIntersection[] = [];
-  const counts = new Map<number, { all: number; orthogonal: number; endpoint: number }>();
-  for (const candidate of candidates) counts.set(candidate.id, { all: 0, orthogonal: 0, endpoint: 0 });
+  const counts = new Map<number, {
+    all: number; orthogonal: number; endpoint: number;
+    tee: number; corner: number; crossing: number;
+  }>();
+  for (const candidate of candidates) {
+    counts.set(candidate.id, { all: 0, orthogonal: 0, endpoint: 0, tee: 0, corner: 0, crossing: 0 });
+  }
 
   for (let i = 0; i < candidates.length; i++) {
     const a = candidates[i];
@@ -53,13 +63,22 @@ export function analyzePanelBoundaryTopology(
       if (x < 0 || x >= width || y < 0 || y >= height) continue;
       const rawAngle = Math.abs(a.orientationDeg - b.orientationDeg) % 180;
       const angleDeg = Math.min(rawAngle, 180 - rawAngle);
-      const nearEndpoint = ta <= 0.08 || ta >= 0.92 || tb <= 0.08 || tb >= 0.92;
-      intersections.push({ candidateIds: [a.id, b.id], x, y, angleDeg, nearEndpoint });
-      for (const id of [a.id, b.id]) {
-        const metric = counts.get(id)!;
+      const aEndpoint = ta <= 0.08 || ta >= 0.92;
+      const bEndpoint = tb <= 0.08 || tb >= 0.92;
+      const kind = aEndpoint && bEndpoint ? 'corner'
+        : aEndpoint || bEndpoint ? 'tee'
+        : 'crossing';
+      intersections.push({ candidateIds: [a.id, b.id], x, y, angleDeg, kind, aEndpoint, bEndpoint });
+
+      const aMetric = counts.get(a.id)!;
+      const bMetric = counts.get(b.id)!;
+      for (const [metric, isEndpoint] of [[aMetric, aEndpoint], [bMetric, bEndpoint]] as const) {
         metric.all++;
         if (angleDeg >= 30 && angleDeg <= 150) metric.orthogonal++;
-        if (nearEndpoint) metric.endpoint++;
+        if (isEndpoint) metric.endpoint++;
+        if (kind === 'tee') metric.tee++;
+        else if (kind === 'corner') metric.corner++;
+        else metric.crossing++;
       }
     }
   }
@@ -71,18 +90,27 @@ export function analyzePanelBoundaryTopology(
       point.x <= margin || point.x >= width - 1 - margin ||
       point.y <= margin || point.y >= height - 1 - margin
     ).length;
+    // Interior X-crossings are common in artwork and should not count as panel
+    // junction evidence. Prefer T-junctions and shared corners instead.
     const topologyScore = Math.min(1,
-      count.orthogonal * 0.22 + count.endpoint * 0.08 + frameEndpoints * 0.12
+      count.tee * 0.18 + count.corner * 0.28 + frameEndpoints * 0.12
     );
     return {
       candidateId: candidate.id,
       intersections: count.all,
       orthogonalIntersections: count.orthogonal,
       endpointIntersections: count.endpoint,
+      teeIntersections: count.tee,
+      cornerIntersections: count.corner,
+      crossingIntersections: count.crossing,
       frameEndpoints,
       topologyScore,
     };
-  }).sort((a, b) => b.topologyScore - a.topologyScore || b.orthogonalIntersections - a.orthogonalIntersections);
+  }).sort((a, b) =>
+    b.topologyScore - a.topologyScore ||
+    b.teeIntersections - a.teeIntersections ||
+    b.cornerIntersections - a.cornerIntersections
+  );
 
   return { intersections, metrics };
 }
