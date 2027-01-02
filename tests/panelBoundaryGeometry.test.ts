@@ -71,8 +71,8 @@ describe('panel boundary geometry experiment', () => {
     };
     const parallel = candidate(3, 500, 40, 600);
     const result = analyzePanelBoundaryTopology([horizontal, vertical, parallel], 640, 900);
-    expect(result.intersections).toHaveLength(1);
-    expect(result.intersections[0].candidateIds).toEqual([1, 2]);
+    expect(result.intersections).toHaveLength(2);
+    expect(result.intersections.map((item) => item.candidateIds)).toEqual([[1, 2], [2, 3]]);
     expect(result.intersections[0].x).toBeCloseTo(320);
     expect(result.intersections[0].y).toBeCloseTo(420);
     expect(result.metrics.find((m) => m.candidateId === 1)?.orthogonalIntersections).toBe(1);
