@@ -11,6 +11,12 @@ export interface PanelBoundaryCorridor {
   confidence: number;
   /** Fraction of longitudinal samples whose corridor interior is visually quiet. */
   uniformity: number;
+  /** Texture activity immediately outside the two corridor edges, normalized to 0..1. */
+  sideActivity: number;
+  /** Balance of texture on both flanks, normalized to 0..1. */
+  flankBalance: number;
+  /** Combined evidence that the corridor separates two content regions. */
+  separationScore: number;
 }
 
 export interface BoundaryGroupingResult {
@@ -76,6 +82,63 @@ function sampleUniformity(
   return sampled ? quiet / sampled : 0;
 }
 
+function sampleFlankEvidence(
+  pixels: Uint32Array | undefined,
+  imageWidth: number,
+  imageHeight: number,
+  start: Point,
+  end: Point,
+  corridorWidth: number
+): { sideActivity: number; flankBalance: number; separationScore: number } {
+  if (!pixels || pixels.length < imageWidth * imageHeight) {
+    return { sideActivity: 0.5, flankBalance: 0.5, separationScore: 0.5 };
+  }
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const span = Math.hypot(dx, dy);
+  if (span < 1) return { sideActivity: 0, flankBalance: 0, separationScore: 0 };
+  const nx = -dy / span;
+  const ny = dx / span;
+  const half = corridorWidth / 2;
+  const along = 13;
+  const acrossOffsets = [3, 7, 11];
+  const activity = [0, 0];
+  const counts = [0, 0];
+
+  // Measure image detail immediately outside both gutter edges. A true separator
+  // is more convincing when it lies between two content-bearing regions.
+  for (let side = 0; side < 2; side++) {
+    const sign = side === 0 ? -1 : 1;
+    let previous: number[] | undefined;
+    for (let i = 1; i < along - 1; i++) {
+      const t = i / (along - 1);
+      const cx = start.x + dx * t;
+      const cy = start.y + dy * t;
+      const colors: number[] = [];
+      for (const extra of acrossOffsets) {
+        const offset = sign * (half + extra);
+        const x = Math.max(0, Math.min(imageWidth - 1, Math.round(cx + nx * offset)));
+        const y = Math.max(0, Math.min(imageHeight - 1, Math.round(cy + ny * offset)));
+        colors.push(pixels[y * imageWidth + x]);
+      }
+      if (previous) {
+        for (let j = 0; j < colors.length; j++) {
+          activity[side] += colorDistance(colors[j], previous[j]);
+          counts[side]++;
+        }
+      }
+      previous = colors;
+    }
+  }
+
+  const sideMeans = activity.map((sum, i) => counts[i] ? sum / counts[i] : 0);
+  const sideActivity = Math.min(1, (sideMeans[0] + sideMeans[1]) / 2 / 48);
+  const maxSide = Math.max(sideMeans[0], sideMeans[1]);
+  const flankBalance = maxSide > 0 ? Math.min(sideMeans[0], sideMeans[1]) / maxSide : 0;
+  const separationScore = sideActivity * (0.35 + 0.65 * flankBalance);
+  return { sideActivity, flankBalance, separationScore };
+}
+
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
@@ -110,7 +173,7 @@ export function groupBoundaryCorridors(
   }
 
   const eligible = candidates.filter((candidate) => !frameCandidateIds.has(candidate.id));
-  const possible: Array<{ a: PanelBoundaryCandidate; b: PanelBoundaryCandidate; width: number; overlap: number; score: number; start: Point; end: Point; uniformity: number }> = [];
+  const possible: Array<{ a: PanelBoundaryCandidate; b: PanelBoundaryCandidate; width: number; overlap: number; score: number; start: Point; end: Point; uniformity: number; sideActivity: number; flankBalance: number; separationScore: number }> = [];
 
   for (let i = 0; i < eligible.length; i++) {
     for (let j = i + 1; j < eligible.length; j++) {
@@ -145,10 +208,17 @@ export function groupBoundaryCorridors(
       const start = { x: tx * overlapStart + nx * centerNormal, y: ty * overlapStart + ny * centerNormal };
       const end = { x: tx * overlapEnd + nx * centerNormal, y: ty * overlapEnd + ny * centerNormal };
       const uniformity = sampleUniformity(pixels, width, height, start, end, corridorWidth);
+      const flank = sampleFlankEvidence(pixels, width, height, start, end, corridorWidth);
       const baseScore = overlapRatio * Math.min(a.confidence, b.confidence) * Math.min(1, corridorWidth / 10);
-      // Keep uncertain candidates; the image evidence ranks them instead of hard-rejecting.
-      const score = baseScore * (0.55 + 0.45 * uniformity);
-      possible.push({ a, b, width: corridorWidth, overlap: overlapRatio, score, start, end, uniformity });
+      // Favor quiet corridors between two content-bearing regions, while retaining
+      // uncertain candidates for inspection instead of hard-rejecting them.
+      const evidenceScore = 0.35 + 0.25 * uniformity + 0.4 * flank.separationScore;
+      const score = baseScore * evidenceScore;
+      possible.push({
+        a, b, width: corridorWidth, overlap: overlapRatio, score, start, end, uniformity,
+        sideActivity: flank.sideActivity, flankBalance: flank.flankBalance,
+        separationScore: flank.separationScore,
+      });
     }
   }
 
@@ -168,6 +238,9 @@ export function groupBoundaryCorridors(
       overlapRatio: pair.overlap,
       confidence: Math.min(1, pair.score),
       uniformity: pair.uniformity,
+      sideActivity: pair.sideActivity,
+      flankBalance: pair.flankBalance,
+      separationScore: pair.separationScore,
     });
   }
 

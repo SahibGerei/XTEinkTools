@@ -139,6 +139,30 @@ describe('panel boundary geometry experiment', () => {
     expect(quietResult.corridors[0].confidence).toBeGreaterThan(texturedResult.corridors[0].confidence);
   });
 
+
+  test('scores a quiet gutter between two textured regions above a one-sided margin', () => {
+    const w = 640, h = 900;
+    const betweenPanels = image(w, h);
+    const pageMargin = image(w, h);
+    for (let y = 390; y < 419; y++) {
+      for (let x = 0; x < w; x++) {
+        const value = (x + y) % 2 ? 0xff202020 : 0xffeeeeee;
+        betweenPanels[y * w + x] = value;
+        pageMargin[y * w + x] = value;
+      }
+    }
+    for (let y = 439; y < 468; y++) {
+      for (let x = 0; x < w; x++) {
+        betweenPanels[y * w + x] = (x + y) % 2 ? 0xff202020 : 0xffeeeeee;
+      }
+    }
+    const edges = [candidate(4, 420), candidate(9, 438)];
+    const trueGutter = groupBoundaryCorridors(edges, w, h, betweenPanels).corridors[0];
+    const marginPair = groupBoundaryCorridors(edges, w, h, pageMargin).corridors[0];
+    expect(trueGutter.separationScore).toBeGreaterThan(marginPair.separationScore);
+    expect(trueGutter.flankBalance).toBeGreaterThan(marginPair.flankBalance);
+  });
+
   test('tolerates a local ink interruption inside an otherwise quiet corridor', () => {
     const w = 640, h = 900;
     const pixels = image(w, h, 0xffeeeeee);
