@@ -364,19 +364,11 @@ internal object PanelDetectionTopologyContactEngine {
             outer@ for (i in regions.indices) for (j in i + 1 until regions.size) {
                 val a = regions[i]
                 val b = regions[j]
-                val gapX = max(0, max(a.left, b.left) - min(a.right, b.right))
-                val gapY = max(0, max(a.top, b.top) - min(a.bottom, b.bottom))
-                val overlapX = max(0, min(a.right, b.right) - max(a.left, b.left))
-                val overlapY = max(0, min(a.bottom, b.bottom) - max(a.top, b.top))
-                val sameRow = overlapY.toFloat() / max(1, min(a.height, b.height)) >= 0.48f
-                // Vertical alignment alone is not enough for a column merge:
-                // require meaningful overlap along the column axis as well. This
-                // prevents adjacent panels that only touch at a horizontal gutter
-                // from being collapsed into one fragment.
-                val sameColumn = overlapX.toFloat() / max(1, min(a.width, b.width)) >= 0.48f &&
-                    overlapY.toFloat() / max(1, min(a.height, b.height)) >= 0.15f
-                val near = gapX <= max(5, width / 100) && gapY <= max(5, height / 100)
-                if (near && (sameRow || sameColumn)) {
+                if (PanelFragmentMergeGate.shouldMerge(
+                        a.left, a.top, a.right, a.bottom,
+                        b.left, b.top, b.right, b.bottom,
+                        width, height
+                    )) {
                     regions[i] = Region(min(a.left, b.left), min(a.top, b.top),
                         max(a.right, b.right), max(a.bottom, b.bottom))
                     regions.removeAt(j)
