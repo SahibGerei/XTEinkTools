@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CUSTOM_DEVICE_ID, DEVICE_PROFILE_GROUPS, DEVICE_PROFILES } from '../src/lib/deviceCatalog';
+import { CUSTOM_DEVICE_ID, DEVICE_PROFILE_GROUPS, DEVICE_PROFILES, resolveDeviceProfile } from '../src/lib/deviceCatalog';
 
 describe('Micro eReader device catalogue', () => {
   test('contains only the Banana Micro eReader group and its eight presets', () => {
@@ -22,6 +22,16 @@ describe('Micro eReader device catalogue', () => {
     expect(DEVICE_PROFILES.x4).toMatchObject({ width: 480, height: 800 });
     expect(DEVICE_PROFILES.x4pro).toMatchObject({ width: 480, height: 800 });
     expect(DEVICE_PROFILES['x4-ultra']).toMatchObject({ width: 688, height: 1144 });
+  });
+
+  test('resolves Custom dimensions and keeps invalid or stale ids safe', () => {
+    expect(resolveDeviceProfile(CUSTOM_DEVICE_ID, 600, 960)).toMatchObject({
+      id: 'custom', label: 'Custom (600 × 960)', width: 600, height: 960,
+    });
+    expect(resolveDeviceProfile(CUSTOM_DEVICE_ID, 100, 9000)).toMatchObject({
+      id: 'custom', width: 480, height: 800,
+    });
+    expect(resolveDeviceProfile('stale-profile-id', 480, 800)).toBe(DEVICE_PROFILES.x4);
   });
 
   test('includes the 684 × 1216 Metalio profile and Custom option', () => {
