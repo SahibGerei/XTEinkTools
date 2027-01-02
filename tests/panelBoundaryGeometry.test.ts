@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { detectPanelBoundaryGeometry, type PanelBoundaryCandidate } from '../src/lib/panel/boundaryGeometry';
 import { groupBoundaryCorridors } from '../src/lib/panel/boundaryCorridors';
-import { analyzePanelBoundaryTopology } from '../src/lib/panel/boundaryTopology';
+import { analyzePanelBoundaryTopology, deduplicateBoundaryCandidates } from '../src/lib/panel/boundaryTopology';
 
 function image(width: number, height: number, color = 0xffeeeeee): Uint32Array {
   return new Uint32Array(width * height).fill(color);
@@ -77,6 +77,32 @@ describe('panel boundary geometry experiment', () => {
     expect(result.intersections[0].y).toBeCloseTo(420);
     expect(result.metrics.find((m) => m.candidateId === 1)?.orthogonalIntersections).toBe(1);
     expect(result.metrics.find((m) => m.candidateId === 3)?.intersections).toBe(1);
+  });
+
+  test('deduplicates near-identical lines without collapsing real parallel gutter edges', () => {
+    const base = candidate(1, 420, 40, 600, 0.95);
+    const nearDuplicate: PanelBoundaryCandidate = {
+      ...candidate(2, 423, 42, 598, 0.8),
+      orientationDeg: 1.2,
+    };
+    const secondGutterEdge = candidate(3, 438, 40, 600, 0.9);
+    const unique = deduplicateBoundaryCandidates([base, nearDuplicate, secondGutterEdge]);
+    expect(unique.map((item) => item.id)).toEqual([1, 3]);
+  });
+
+  test('near-duplicate candidates do not multiply topology junction evidence', () => {
+    const horizontal = candidate(1, 420, 40, 600, 0.95);
+    const duplicateA: PanelBoundaryCandidate = { ...candidate(2, 422, 42, 598, 0.8), orientationDeg: 1 };
+    const duplicateB: PanelBoundaryCandidate = { ...candidate(3, 419, 45, 595, 0.7), orientationDeg: 179 };
+    const vertical: PanelBoundaryCandidate = {
+      ...candidate(4, 0, 0, 0),
+      start: { x: 320, y: 180 }, end: { x: 320, y: 760 },
+      orientationDeg: 90, length: 580,
+    };
+    const result = analyzePanelBoundaryTopology([horizontal, duplicateA, duplicateB, vertical], 640, 900);
+    expect(result.intersections).toHaveLength(1);
+    expect(result.metrics).toHaveLength(2);
+    expect(result.metrics.find((metric) => metric.candidateId === 1)?.intersections).toBe(1);
   });
 
   test('finds a dark horizontal separator', () => {
