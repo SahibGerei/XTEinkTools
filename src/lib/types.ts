@@ -17,7 +17,7 @@ export interface DeviceProfile {
   diagonal?: number; display?: 'bw' | 'color';
 }
 import { DEVICE_PROFILES, DEVICE_PROFILE_GROUPS, CUSTOM_DEVICE_ID } from './deviceCatalog';
-export { DEVICE_PROFILES, DEVICE_PROFILE_GROUPS, CUSTOM_DEVICE_ID };
+export { DEVICE_PROFILES, DEVICE_PROFILE_GROUPS, CUSTOM_DEVICE_ID, resolveDeviceProfile } from './deviceCatalog';
 
 
 export interface ToolDef {
