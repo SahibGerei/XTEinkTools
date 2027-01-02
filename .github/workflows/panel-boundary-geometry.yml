@@ -1,0 +1,33 @@
+name: Panel boundary geometry experiment
+
+on:
+  push:
+    branches:
+      - experiment/panel-boundary-geometry
+    paths:
+      - "src/lib/panel/boundaryGeometry.ts"
+      - "tests/panelBoundaryGeometry.test.ts"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/panel-boundary-geometry.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout experiment branch
+        uses: actions/checkout@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Type-check
+        run: bun run lint
+      - name: Run panel geometry synthetic tests
+        run: bun run test:panel-geometry
