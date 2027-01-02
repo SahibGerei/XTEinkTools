@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { detectPanelBoundaryGeometry } from '../src/lib/panel/boundaryGeometry';
 import { groupBoundaryCorridors } from '../src/lib/panel/boundaryCorridors';
 import { analyzePanelBoundaryTopology } from '../src/lib/panel/boundaryTopology';
+import { scoreBoundaryCorridorStructure } from '../src/lib/panel/boundaryCorridorStructure';
 
 type Fixture = { name: string; width: number; height: number; raw: string };
 const root = 'panel-geometry-work';
@@ -29,6 +30,7 @@ for (const fixture of manifest) {
   const candidates = detectPanelBoundaryGeometry(fixture.width, fixture.height, pixels, { maxCandidates: 120, maxPeaks: 180 });
   const topology = analyzePanelBoundaryTopology(candidates, fixture.width, fixture.height);
   const grouping = groupBoundaryCorridors(candidates, fixture.width, fixture.height, pixels);
+  const corridorStructure = scoreBoundaryCorridorStructure(grouping.corridors, topology);
   results.push({
     name: fixture.name,
     width: fixture.width,
@@ -39,11 +41,13 @@ for (const fixture of manifest) {
     unpairedCandidateIds: grouping.unpairedCandidateIds,
     candidates,
     corridors: grouping.corridors,
+    corridorStructure,
     topology,
   });
   const uniqueNodes = topology.uniqueJunctions.length;
   const rawPairs = topology.intersections.length;
-  console.log(`${fixture.name}: ${candidates.length} candidates, ${grouping.corridors.length} paired corridors, ${rawPairs} raw pairs, ${uniqueNodes} candidate-node clusters, ${grouping.frameCandidateIds.length} frame-like lines`);
+  const strongest = corridorStructure.slice(0, 3).map((item) => `G${item.corridorId}: ${item.structuralScore.toFixed(3)} (end=${item.endpointJunctions}, cross=${item.internalCrossings})`).join('; ');
+  console.log(`${fixture.name}: ${candidates.length} candidates, ${grouping.corridors.length} paired corridors, ${rawPairs} raw pairs, ${uniqueNodes} candidate-node clusters, ${grouping.frameCandidateIds.length} frame-like lines; structural leaders: ${strongest}`);
 }
 
 writeFileSync(join(root, 'results.json'), JSON.stringify(results, null, 2));
