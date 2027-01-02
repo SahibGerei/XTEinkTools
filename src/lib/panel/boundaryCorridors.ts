@@ -89,14 +89,14 @@ function sampleFlankEvidence(
   start: Point,
   end: Point,
   corridorWidth: number
-): { sideActivity: number; flankBalance: number; separationScore: number } {
+): { sideActivity: number; flankBalance: number; flankContrast: number; separationScore: number } {
   if (!pixels || pixels.length < imageWidth * imageHeight) {
-    return { sideActivity: 0.5, flankBalance: 0.5, separationScore: 0.5 };
+    return { sideActivity: 0.5, flankBalance: 0.5, flankContrast: 0.5, separationScore: 0.5 };
   }
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const span = Math.hypot(dx, dy);
-  if (span < 1) return { sideActivity: 0, flankBalance: 0, separationScore: 0 };
+  if (span < 1) return { sideActivity: 0, flankBalance: 0, flankContrast: 0, separationScore: 0 };
   const nx = -dy / span;
   const ny = dx / span;
   const half = corridorWidth / 2;
@@ -104,6 +104,8 @@ function sampleFlankEvidence(
   const acrossOffsets = [3, 7, 11];
   const activity = [0, 0];
   const counts = [0, 0];
+  const luminanceSums = [0, 0];
+  const luminanceCounts = [0, 0];
 
   // Measure image detail immediately outside both gutter edges. A true separator
   // is more convincing when it lies between two content-bearing regions.
@@ -119,7 +121,10 @@ function sampleFlankEvidence(
         const offset = sign * (half + extra);
         const x = Math.max(0, Math.min(imageWidth - 1, Math.round(cx + nx * offset)));
         const y = Math.max(0, Math.min(imageHeight - 1, Math.round(cy + ny * offset)));
-        colors.push(pixels[y * imageWidth + x]);
+        const pixel = pixels[y * imageWidth + x];
+        colors.push(pixel);
+        luminanceSums[side] += 0.2126 * ((pixel >>> 16) & 255) + 0.7152 * ((pixel >>> 8) & 255) + 0.0722 * (pixel & 255);
+        luminanceCounts[side]++;
       }
       if (previous) {
         for (let j = 0; j < colors.length; j++) {
@@ -135,8 +140,10 @@ function sampleFlankEvidence(
   const sideActivity = Math.min(1, (sideMeans[0] + sideMeans[1]) / 2 / 48);
   const maxSide = Math.max(sideMeans[0], sideMeans[1]);
   const flankBalance = maxSide > 0 ? Math.min(sideMeans[0], sideMeans[1]) / maxSide : 0;
+  const sideLuminance = luminanceSums.map((sum, i) => luminanceCounts[i] ? sum / luminanceCounts[i] : 0);
+  const flankContrast = Math.min(1, Math.abs(sideLuminance[0] - sideLuminance[1]) / 96);
   const separationScore = sideActivity * (0.35 + 0.65 * flankBalance);
-  return { sideActivity, flankBalance, separationScore };
+  return { sideActivity, flankBalance, flankContrast, separationScore };
 }
 
 function length(a: Point, b: Point): number {
@@ -173,7 +180,7 @@ export function groupBoundaryCorridors(
   }
 
   const eligible = candidates.filter((candidate) => !frameCandidateIds.has(candidate.id));
-  const possible: Array<{ a: PanelBoundaryCandidate; b: PanelBoundaryCandidate; width: number; overlap: number; score: number; start: Point; end: Point; uniformity: number; sideActivity: number; flankBalance: number; separationScore: number }> = [];
+  const possible: Array<{ a: PanelBoundaryCandidate; b: PanelBoundaryCandidate; width: number; overlap: number; score: number; start: Point; end: Point; uniformity: number; sideActivity: number; flankBalance: number; flankContrast: number; separationScore: number }> = [];
 
   for (let i = 0; i < eligible.length; i++) {
     for (let j = i + 1; j < eligible.length; j++) {
@@ -217,7 +224,7 @@ export function groupBoundaryCorridors(
       possible.push({
         a, b, width: corridorWidth, overlap: overlapRatio, score, start, end, uniformity,
         sideActivity: flank.sideActivity, flankBalance: flank.flankBalance,
-        separationScore: flank.separationScore,
+        flankContrast: flank.flankContrast, separationScore: flank.separationScore,
       });
     }
   }
@@ -240,6 +247,7 @@ export function groupBoundaryCorridors(
       uniformity: pair.uniformity,
       sideActivity: pair.sideActivity,
       flankBalance: pair.flankBalance,
+      flankContrast: pair.flankContrast,
       separationScore: pair.separationScore,
     });
   }
