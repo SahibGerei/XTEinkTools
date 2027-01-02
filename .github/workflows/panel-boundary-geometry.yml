@@ -8,6 +8,7 @@ on:
       - "src/lib/panel/boundaryGeometry.ts"
       - "src/lib/panel/boundaryCorridors.ts"
       - "src/lib/panel/boundaryTopology.ts"
+      - "src/lib/panel/boundaryCorridorStructure.ts"
       - "tests/panelBoundaryGeometry.test.ts"
       - "scripts/**"
       - "package.json"
