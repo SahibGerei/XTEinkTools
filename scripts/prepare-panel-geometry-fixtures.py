@@ -22,7 +22,7 @@ for name in FIXTURES:
         rgba = image.convert("RGBA")
         width, height = rgba.size
         raw_name = source.stem + ".rgba"
-        rgba.save(OUT / raw_name, format="RAW")
+        (OUT / raw_name).write_bytes(rgba.tobytes())
         manifest.append({
             "name": name,
             "width": width,
