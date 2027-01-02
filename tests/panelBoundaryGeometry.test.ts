@@ -98,18 +98,20 @@ describe('panel boundary geometry experiment', () => {
     expect(result.corridors[0].start.y).toBeCloseTo(429);
   });
 
-  test('groups overlapping slanted edges, but leaves a short unrelated stroke alone', () => {
-    const a = candidate(1, 200, 80, 560);
+  test('groups overlapping slanted gutter edges and leaves an unrelated stroke alone', () => {
+    const a: PanelBoundaryCandidate = {
+      ...candidate(1, 0), start: { x: 80, y: 180 }, end: { x: 500, y: 600 },
+      orientationDeg: 45, length: Math.hypot(420, 420),
+    };
     const b: PanelBoundaryCandidate = {
-      ...candidate(2, 0, 100, 550),
-      start: { x: 100, y: 218 }, end: { x: 550, y: 668 },
-      orientationDeg: 45, length: Math.hypot(450, 450),
+      ...candidate(2, 0), start: { x: 67, y: 193 }, end: { x: 487, y: 613 },
+      orientationDeg: 45, length: Math.hypot(420, 420),
     };
     const short = candidate(3, 500, 300, 360);
     const result = groupBoundaryCorridors([a, b, short], 640, 900);
-    expect(result.corridors).toHaveLength(0);
-    expect(result.unpairedCandidateIds).toContain(1);
-    expect(result.unpairedCandidateIds).toContain(2);
+    expect(result.corridors).toHaveLength(1);
+    expect(result.corridors[0].edgeIds).toEqual([1, 2]);
+    expect(result.corridors[0].width).toBeCloseTo(18.4, 0);
     expect(result.unpairedCandidateIds).toContain(3);
   });
 
