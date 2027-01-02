@@ -18,17 +18,21 @@ fun main() {
         println("PASS $name: shouldMerge=$actual")
     }
 
-    // The false positive observed on Custom-order: 12% vertical overlap.
     accepts("12% overlap rejected", 120, 1000, false)
-
-    // Exact lower boundary of the proposed gate.
     accepts("15% overlap accepted", 150, 1000, true)
-
-    // Useful Custom-order merge: approximately 23.45% vertical overlap.
-    accepts("23.45% useful overlap retained", 2345, 10000, true)
-
-    // Just below the threshold must remain rejected.
     accepts("14.9% overlap rejected", 149, 1000, false)
+
+    // Reproduce the useful Custom-order merge more closely:
+    // 72.32% horizontal overlap and 23.45% vertical overlap.
+    val usefulMerge = PanelFragmentMergeGate.shouldMerge(
+        0, 0, 10000, 10000,
+        2768, 7655, 12768, 17655,
+        20000, 20000
+    )
+    check(usefulMerge) {
+        "72.32% X / 23.45% Y useful merge should remain accepted"
+    }
+    println("PASS Custom-order useful merge (72.32% X / 23.45% Y): shouldMerge=true")
 
     println("Panel fragment merge gate: ALL TESTS PASSED")
 }
