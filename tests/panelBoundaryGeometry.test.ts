@@ -122,4 +122,32 @@ describe('panel boundary geometry experiment', () => {
     ], 640, 900);
     expect(result.corridors).toHaveLength(0);
   });
+  test('ranks a visually quiet corridor above a textured artwork strip', () => {
+    const w = 640, h = 900;
+    const quiet = image(w, h, 0xffeeeeee);
+    const textured = image(w, h, 0xffeeeeee);
+    for (let y = 420; y <= 438; y++) {
+      for (let x = 0; x < w; x++) {
+        textured[y * w + x] = y % 2 ? 0xff101010 : 0xfff0f0f0;
+      }
+    }
+    const edges = [candidate(4, 420), candidate(9, 438)];
+    const quietResult = groupBoundaryCorridors(edges, w, h, quiet);
+    const texturedResult = groupBoundaryCorridors(edges, w, h, textured);
+    expect(quietResult.corridors[0].uniformity).toBe(1);
+    expect(texturedResult.corridors[0].uniformity).toBe(0);
+    expect(quietResult.corridors[0].confidence).toBeGreaterThan(texturedResult.corridors[0].confidence);
+  });
+
+  test('tolerates a local ink interruption inside an otherwise quiet corridor', () => {
+    const w = 640, h = 900;
+    const pixels = image(w, h, 0xffeeeeee);
+    for (let y = 420; y <= 438; y++) {
+      for (let x = 260; x <= 340; x++) pixels[y * w + x] = 0xff202020;
+    }
+    const result = groupBoundaryCorridors([candidate(4, 420), candidate(9, 438)], w, h, pixels);
+    expect(result.corridors).toHaveLength(1);
+    expect(result.corridors[0].uniformity).toBeGreaterThan(0.7);
+  });
+
 });

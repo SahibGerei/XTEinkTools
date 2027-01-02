@@ -26,7 +26,7 @@ for (const fixture of manifest) {
   }
 
   const candidates = detectPanelBoundaryGeometry(fixture.width, fixture.height, pixels);
-  const grouping = groupBoundaryCorridors(candidates, fixture.width, fixture.height);
+  const grouping = groupBoundaryCorridors(candidates, fixture.width, fixture.height, pixels);
   results.push({
     name: fixture.name,
     width: fixture.width,

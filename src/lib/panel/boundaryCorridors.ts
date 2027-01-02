@@ -9,6 +9,8 @@ export interface PanelBoundaryCorridor {
   width: number;
   overlapRatio: number;
   confidence: number;
+  /** Fraction of longitudinal samples whose corridor interior is visually quiet. */
+  uniformity: number;
 }
 
 export interface BoundaryGroupingResult {
@@ -22,6 +24,58 @@ function angleDistance(a: number, b: number): number {
   return Math.min(d, 180 - d);
 }
 
+function colorDistance(a: number, b: number): number {
+  const dr = ((a >>> 16) & 255) - ((b >>> 16) & 255);
+  const dg = ((a >>> 8) & 255) - ((b >>> 8) & 255);
+  const db = (a & 255) - (b & 255);
+  return Math.sqrt(dr * dr + dg * dg + db * db);
+}
+
+function sampleUniformity(
+  pixels: Uint32Array | undefined,
+  imageWidth: number,
+  imageHeight: number,
+  start: Point,
+  end: Point,
+  corridorWidth: number
+): number {
+  if (!pixels || pixels.length < imageWidth * imageHeight) return 0.5;
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const span = Math.hypot(dx, dy);
+  if (span < 1) return 0;
+  const tx = dx / span;
+  const ty = dy / span;
+  const nx = -ty;
+  const ny = tx;
+  const half = corridorWidth / 2;
+  const alongSamples = 11;
+  const acrossSamples = 5;
+  let quiet = 0;
+  let sampled = 0;
+
+  // Robust longitudinal voting lets a bubble or ink stroke interrupt a gutter
+  // locally without invalidating the whole corridor.
+  for (let i = 1; i < alongSamples - 1; i++) {
+    const t = i / (alongSamples - 1);
+    const cx = start.x + dx * t;
+    const cy = start.y + dy * t;
+    const colors: number[] = [];
+    for (let j = 0; j < acrossSamples; j++) {
+      const offset = -half + (corridorWidth * j) / (acrossSamples - 1);
+      const x = Math.max(0, Math.min(imageWidth - 1, Math.round(cx + nx * offset)));
+      const y = Math.max(0, Math.min(imageHeight - 1, Math.round(cy + ny * offset)));
+      colors.push(pixels[y * imageWidth + x]);
+    }
+    let variation = 0;
+    for (let j = 1; j < colors.length; j++) variation += colorDistance(colors[j - 1], colors[j]);
+    variation /= colors.length - 1;
+    if (variation <= 24) quiet++;
+    sampled++;
+  }
+  return sampled ? quiet / sampled : 0;
+}
+
 function length(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
@@ -33,7 +87,8 @@ function length(a: Point, b: Point): number {
 export function groupBoundaryCorridors(
   candidates: PanelBoundaryCandidate[],
   width: number,
-  height: number
+  height: number,
+  pixels?: Uint32Array
 ): BoundaryGroupingResult {
   const minDimension = Math.min(width, height);
   const frameMargin = Math.max(10, minDimension * 0.022);
@@ -55,7 +110,7 @@ export function groupBoundaryCorridors(
   }
 
   const eligible = candidates.filter((candidate) => !frameCandidateIds.has(candidate.id));
-  const possible: Array<{ a: PanelBoundaryCandidate; b: PanelBoundaryCandidate; width: number; overlap: number; score: number; start: Point; end: Point }> = [];
+  const possible: Array<{ a: PanelBoundaryCandidate; b: PanelBoundaryCandidate; width: number; overlap: number; score: number; start: Point; end: Point; uniformity: number }> = [];
 
   for (let i = 0; i < eligible.length; i++) {
     for (let j = i + 1; j < eligible.length; j++) {
@@ -89,8 +144,11 @@ export function groupBoundaryCorridors(
       const centerNormal = (aNormal + bNormal) / 2;
       const start = { x: tx * overlapStart + nx * centerNormal, y: ty * overlapStart + ny * centerNormal };
       const end = { x: tx * overlapEnd + nx * centerNormal, y: ty * overlapEnd + ny * centerNormal };
-      const score = overlapRatio * Math.min(a.confidence, b.confidence) * Math.min(1, corridorWidth / 10);
-      possible.push({ a, b, width: corridorWidth, overlap: overlapRatio, score, start, end });
+      const uniformity = sampleUniformity(pixels, width, height, start, end, corridorWidth);
+      const baseScore = overlapRatio * Math.min(a.confidence, b.confidence) * Math.min(1, corridorWidth / 10);
+      // Keep uncertain candidates; the image evidence ranks them instead of hard-rejecting.
+      const score = baseScore * (0.55 + 0.45 * uniformity);
+      possible.push({ a, b, width: corridorWidth, overlap: overlapRatio, score, start, end, uniformity });
     }
   }
 
@@ -109,6 +167,7 @@ export function groupBoundaryCorridors(
       width: pair.width,
       overlapRatio: pair.overlap,
       confidence: Math.min(1, pair.score),
+      uniformity: pair.uniformity,
     });
   }
 
