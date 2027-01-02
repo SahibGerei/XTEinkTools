@@ -139,7 +139,7 @@ function sampleFlankEvidence(
   }
 
   const sideMeans = activity.map((sum, i) => counts[i] ? sum / counts[i] : 0);
-  const sideActivity = Math.min(1, (sideMeans[0] + sideMeans[1]) / 2 / 48);
+  const sideActivity = Math.min(1, (sideMeans[0] + sideMeans[1]) / 2 / 441.673);
   const maxSide = Math.max(sideMeans[0], sideMeans[1]);
   const flankBalance = maxSide > 0 ? Math.min(sideMeans[0], sideMeans[1]) / maxSide : 0;
   const sideLuminance = luminanceSums.map((sum, i) => luminanceCounts[i] ? sum / luminanceCounts[i] : 0);

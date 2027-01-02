@@ -140,6 +140,23 @@ describe('panel boundary geometry experiment', () => {
   });
 
 
+  test('normalizes flank texture activity against the full RGB distance range', () => {
+    const w = 640, h = 900;
+    const pixels = image(w, h, 0xffeeeeee);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const value = Math.min(255, Math.round(80 + x * 0.15));
+        pixels[y * w + x] = 0xff000000 | (value << 16) | (value << 8) | value;
+      }
+    }
+    for (let y = 420; y <= 438; y++) {
+      for (let x = 0; x < w; x++) pixels[y * w + x] = 0xffeeeeee;
+    }
+    const result = groupBoundaryCorridors([candidate(4, 420), candidate(9, 438)], w, h, pixels);
+    expect(result.corridors[0].sideActivity).toBeGreaterThan(0);
+    expect(result.corridors[0].sideActivity).toBeLessThan(1);
+  });
+
   test('scores a quiet gutter between two textured regions above a one-sided margin', () => {
     const w = 640, h = 900;
     const betweenPanels = image(w, h);
