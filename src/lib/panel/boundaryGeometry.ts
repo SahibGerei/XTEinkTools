@@ -103,7 +103,8 @@ function findPeaks(
   width: number,
   height: number,
   points: EdgePoint[],
-  stride: number
+  stride: number,
+  maxPeaks = 36
 ): Peak[] {
   const rhoMax = Math.ceil(Math.hypot(width, height));
   const rhoBins = rhoMax * 2 + 1;
@@ -167,7 +168,7 @@ function findPeaks(
       })
     ) {
       selected.push(peak);
-      if (selected.length >= 36) break;
+      if (selected.length >= maxPeaks) break;
     }
   }
   return selected;
@@ -290,7 +291,8 @@ function evaluatePeak(
 export function detectPanelBoundaryGeometry(
   width: number,
   height: number,
-  argb: Uint32Array
+  argb: Uint32Array,
+  options: { maxCandidates?: number; maxPeaks?: number } = {}
 ): PanelBoundaryCandidate[] {
   if (width < 120 || height < 120 || argb.length < width * height) return [];
 
@@ -298,7 +300,8 @@ export function detectPanelBoundaryGeometry(
   const points = collectEdges(width, height, argb, stride);
   if (points.length < 80) return [];
 
-  const peaks = findPeaks(width, height, points, stride);
+  const maxCandidates = Math.max(1, options.maxCandidates ?? 24);
+  const peaks = findPeaks(width, height, points, stride, Math.max(maxCandidates, options.maxPeaks ?? 36));
   const candidates: PanelBoundaryCandidate[] = [];
   for (const peak of peaks) {
     const candidate = evaluatePeak(peak, points, width, height, argb, stride, candidates.length);
@@ -322,5 +325,5 @@ export function detectPanelBoundaryGeometry(
     if (!duplicate) candidates.push({ ...candidate, id: candidates.length });
   }
 
-  return candidates.sort((a, b) => b.confidence - a.confidence).slice(0, 24);
+  return candidates.sort((a, b) => b.confidence - a.confidence).slice(0, maxCandidates);
 }

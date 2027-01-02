@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { detectPanelBoundaryGeometry, type PanelBoundaryCandidate } from '../src/lib/panel/boundaryGeometry';
 import { groupBoundaryCorridors } from '../src/lib/panel/boundaryCorridors';
+import { analyzePanelBoundaryTopology } from '../src/lib/panel/boundaryTopology';
 
 function image(width: number, height: number, color = 0xffeeeeee): Uint32Array {
   return new Uint32Array(width * height).fill(color);
@@ -61,6 +62,23 @@ function candidate(id: number, y: number, x1 = 40, x2 = 600, confidence = 0.8): 
 }
 
 describe('panel boundary geometry experiment', () => {
+  test('reports finite orthogonal boundary intersections without joining parallel lines', () => {
+    const horizontal = candidate(1, 420, 40, 600);
+    const vertical: PanelBoundaryCandidate = {
+      ...candidate(2, 0, 0, 0),
+      start: { x: 320, y: 180 }, end: { x: 320, y: 760 },
+      orientationDeg: 90, length: 580,
+    };
+    const parallel = candidate(3, 500, 40, 600);
+    const result = analyzePanelBoundaryTopology([horizontal, vertical, parallel], 640, 900);
+    expect(result.intersections).toHaveLength(1);
+    expect(result.intersections[0].candidateIds).toEqual([1, 2]);
+    expect(result.intersections[0].x).toBeCloseTo(320);
+    expect(result.intersections[0].y).toBeCloseTo(420);
+    expect(result.metrics.find((m) => m.candidateId === 1)?.orthogonalIntersections).toBe(1);
+    expect(result.metrics.find((m) => m.candidateId === 3)?.intersections).toBe(0);
+  });
+
   test('finds a dark horizontal separator', () => {
     const w = 640, h = 900;
     const pixels = image(w, h);
