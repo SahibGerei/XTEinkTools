@@ -136,7 +136,9 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: SahibGerei/XTEinkTools-test-data
-          ref: docs/regression-protocol-baseline
+          # Snapshot of XTEinkTools-test-data:experiment/topology-gate-ab-runner
+          # Pinned for reproducible panel lineage diagnostics.
+          ref: 6f91caccbc1c84eaf3eb77775bceb37fc159f972
           token: ${{ secrets.XTEINK_TEST_DATA_TOKEN }}
           path: test-data
 
