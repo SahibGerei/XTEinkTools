@@ -245,7 +245,7 @@ describe('panel boundary geometry experiment', () => {
     };
     const verticalB: PanelBoundaryCandidate = {
       ...candidate(3, 0, 0, 0, 0.7),
-      start: { x: 326, y: 180 }, end: { x: 326, y: 760 },
+      start: { x: 327, y: 180 }, end: { x: 327, y: 760 },
       orientationDeg: 90, length: 580,
     };
     const result = analyzePanelBoundaryTopology([horizontal, verticalA, verticalB], 640, 900);
