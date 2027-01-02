@@ -853,7 +853,6 @@ export function App() {
         {screen === 'home' && (
           <HomeView
             language={language}
-            device={device}
             profile={profile}
             savedFolderName={dirHandle?.name ?? null}
             folderPickerSupported={folderPickerSupported}
