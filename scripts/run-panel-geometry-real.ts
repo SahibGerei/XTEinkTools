@@ -4,6 +4,7 @@ import { detectPanelBoundaryGeometry } from '../src/lib/panel/boundaryGeometry';
 import { groupBoundaryCorridors } from '../src/lib/panel/boundaryCorridors';
 import { analyzePanelBoundaryTopology } from '../src/lib/panel/boundaryTopology';
 import { scoreBoundaryCorridorStructure } from '../src/lib/panel/boundaryCorridorStructure';
+import { scorePageCorridorCompatibility } from '../src/lib/panel/pageCorridorCompatibility';
 
 type Fixture = { name: string; width: number; height: number; raw: string };
 const root = 'panel-geometry-work';
@@ -31,6 +32,7 @@ for (const fixture of manifest) {
   const topology = analyzePanelBoundaryTopology(candidates, fixture.width, fixture.height);
   const grouping = groupBoundaryCorridors(candidates, fixture.width, fixture.height, pixels);
   const corridorStructure = scoreBoundaryCorridorStructure(grouping.corridors, topology);
+  const pageCompatibility = scorePageCorridorCompatibility(grouping.corridors, corridorStructure);
   results.push({
     name: fixture.name,
     width: fixture.width,
@@ -46,8 +48,8 @@ for (const fixture of manifest) {
   });
   const uniqueNodes = topology.uniqueJunctions.length;
   const rawPairs = topology.intersections.length;
-  const strongest = corridorStructure.slice(0, 3).map((item) => `G${item.corridorId}: ${item.structuralScore.toFixed(3)} (end=${item.endpointJunctions}, cross=${item.internalCrossings})`).join('; ');
-  console.log(`${fixture.name}: ${candidates.length} candidates, ${grouping.corridors.length} paired corridors, ${rawPairs} raw pairs, ${uniqueNodes} candidate-node clusters, ${grouping.frameCandidateIds.length} frame-like lines; structural leaders: ${strongest}`);
+  const strongest = pageCompatibility.metrics.slice(0, 3).map((item) => `G${item.corridorId}: ${item.pageScore.toFixed(3)} (join=+${item.junctionSupport.toFixed(2)}, dup=-${item.duplicatePenalty.toFixed(2)}, cross=-${item.crossingPenalty.toFixed(2)})`).join('; ');
+  console.log(`${fixture.name}: ${candidates.length} candidates, ${grouping.corridors.length} paired corridors, ${rawPairs} raw pairs, ${uniqueNodes} candidate-node clusters, ${grouping.frameCandidateIds.length} frame-like lines; page coherence ${pageCompatibility.coherenceScore.toFixed(3)}; page leaders: ${strongest}`);
 }
 
 writeFileSync(join(root, 'results.json'), JSON.stringify(results, null, 2));
