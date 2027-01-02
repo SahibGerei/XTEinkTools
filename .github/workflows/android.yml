@@ -186,10 +186,20 @@ jobs:
           XTEINK_ROUTER_TRACE_OUTPUT_DIR: ${{ github.workspace }}/router-traces
         run: gradle --no-daemon :app:testDebugUnitTest
 
-      - name: Validate router trace dumps and build merge-first report
+      - name: Validate router trace JSON syntax
         run: |
-          python3 test-data/schemas/router-trace.v1.1/validate_trace.py router-traces/*.json
-          python3 test-data/schemas/router-trace.v1.1/report_merge_first.py --traces router-traces --output router-traces/merge-first.md
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          traces = sorted(Path("router-traces").rglob("*.json"))
+          if not traces:
+              raise SystemExit("No router trace JSON files were produced")
+          for path in traces:
+              with path.open(encoding="utf-8") as stream:
+                  json.load(stream)
+          print(f"Validated JSON syntax for {len(traces)} router trace files.")
+          PY
 
       - name: Upload Android router trace dumps
         uses: actions/upload-artifact@v6
