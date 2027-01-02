@@ -22,7 +22,7 @@ import {
 } from './lib/fileSave';
 import type { DirectoryHandleLike } from './lib/fileSave';
 import { detectInitialLanguage, tr } from './lib/i18n';
-import { CUSTOM_DEVICE_ID, resolveDeviceProfile, TOOLS } from './lib/types';
+import { CUSTOM_DEVICE_ID, DEVICE_PROFILES, resolveDeviceProfile, TOOLS } from './lib/types';
 import type {
   AppLanguage,
   BatchLogEntry,
