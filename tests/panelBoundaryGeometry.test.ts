@@ -236,4 +236,61 @@ describe('panel boundary geometry experiment', () => {
     expect(result.corridors[0].uniformity).toBeGreaterThan(0.7);
   });
 
+  test('clusters nearby pair intersections into one spatial junction', () => {
+    const horizontal = candidate(1, 420, 40, 600);
+    const verticalA: PanelBoundaryCandidate = {
+      ...candidate(2, 0, 0, 0),
+      start: { x: 320, y: 180 }, end: { x: 320, y: 760 },
+      orientationDeg: 90, length: 580,
+    };
+    const verticalB: PanelBoundaryCandidate = {
+      ...candidate(3, 0, 0, 0, 0.7),
+      start: { x: 326, y: 180 }, end: { x: 326, y: 760 },
+      orientationDeg: 90, length: 580,
+    };
+    const result = analyzePanelBoundaryTopology([horizontal, verticalA, verticalB], 640, 900);
+    const metric = result.metrics.find((item) => item.candidateId === 1)!;
+    expect(result.intersections).toHaveLength(2);
+    expect(metric.pairIntersections).toBe(2);
+    expect(metric.intersections).toBe(1);
+    expect(metric.crossingIntersections).toBe(1);
+  });
+
+  test('keeps spatially distinct junctions on the same candidate separate', () => {
+    const horizontal = candidate(1, 420, 40, 600);
+    const verticalA: PanelBoundaryCandidate = {
+      ...candidate(2, 0, 0, 0),
+      start: { x: 240, y: 180 }, end: { x: 240, y: 760 },
+      orientationDeg: 90, length: 580,
+    };
+    const verticalB: PanelBoundaryCandidate = {
+      ...candidate(3, 0, 0, 0, 0.7),
+      start: { x: 400, y: 180 }, end: { x: 400, y: 760 },
+      orientationDeg: 90, length: 580,
+    };
+    const result = analyzePanelBoundaryTopology([horizontal, verticalA, verticalB], 640, 900);
+    const metric = result.metrics.find((item) => item.candidateId === 1)!;
+    expect(metric.intersections).toBe(2);
+    expect(metric.crossingIntersections).toBe(2);
+  });
+
+  test('keeps T and corner junction types after spatial clustering', () => {
+    const horizontal = candidate(1, 420, 40, 600);
+    const tee: PanelBoundaryCandidate = {
+      ...candidate(2, 0, 0, 0),
+      start: { x: 320, y: 420 }, end: { x: 320, y: 760 },
+      orientationDeg: 90, length: 340,
+    };
+    const corner: PanelBoundaryCandidate = {
+      ...candidate(3, 0, 0, 0, 0.7),
+      start: { x: 40, y: 180 }, end: { x: 40, y: 420 },
+      orientationDeg: 90, length: 240,
+    };
+    const result = analyzePanelBoundaryTopology([horizontal, tee, corner], 640, 900);
+    const metric = result.metrics.find((item) => item.candidateId === 1)!;
+    expect(metric.teeIntersections).toBe(1);
+    expect(metric.cornerIntersections).toBe(1);
+    expect(metric.intersections).toBe(2);
+  });
+
 });
