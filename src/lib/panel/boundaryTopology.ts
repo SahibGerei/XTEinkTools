@@ -19,6 +19,7 @@ export interface CandidateTopologyMetric {
   cornerIntersections: number;
   crossingIntersections: number;
   frameEndpoints: number;
+  junctionPurity: number;
   topologyScore: number;
 }
 
@@ -92,9 +93,13 @@ export function analyzePanelBoundaryTopology(
     ).length;
     // Interior X-crossings are common in artwork and should not count as panel
     // junction evidence. Prefer T-junctions and shared corners instead.
-    const topologyScore = Math.min(1,
-      count.tee * 0.18 + count.corner * 0.28 + frameEndpoints * 0.12
-    );
+    const junctionCount = count.tee + count.corner;
+    const junctionPurity = junctionCount / Math.max(1, junctionCount + count.crossing);
+    // Use a ratio instead of an unbounded junction sum: dense artwork can
+    // create many accidental T contacts and must not saturate every score.
+    const junctionSupport = junctionCount / (junctionCount + 6);
+    const frameSupport = frameEndpoints > 0 ? 1 : 0.75;
+    const topologyScore = junctionPurity * junctionSupport * frameSupport;
     return {
       candidateId: candidate.id,
       intersections: count.all,
@@ -104,6 +109,7 @@ export function analyzePanelBoundaryTopology(
       cornerIntersections: count.corner,
       crossingIntersections: count.crossing,
       frameEndpoints,
+      junctionPurity,
       topologyScore,
     };
   }).sort((a, b) =>
