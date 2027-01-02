@@ -249,6 +249,88 @@ class PanelRouterTraceFixtureTest {
             }
         }
     }
+    /**
+     * Regression guard for the three source components that form the lower-left
+     * merged region on custom-order-1684348802.
+     *
+     * Code: SahibGerei/XTEinkTools @ diagnostics/router-trace-v1.1
+     * Fixture data: SahibGerei/XTEinkTools-test-data @ experiment/topology-gate-ab-runner
+     * Fixture snapshot: 6f91caccbc1c84eaf3eb77775bceb37fc159f972
+     * The fixture branch is kept separate; no dataset is copied into this repository.
+     */
+    @Test fun assertsCustomOrderFragmentMergeLineage() {
+        val fixtureDir = System.getenv("XTEINK_ROUTER_FIXTURE_DIR")
+        assumeNotNull("CI must provide XTEINK_ROUTER_FIXTURE_DIR for custom-order-1684348802", fixtureDir)
+        val fixture = File(fixtureDir!!, "custom-order-1684348802.rgba")
+        assertTrue(
+            "Missing required fixture custom-order-1684348802.rgba in XTEINK_ROUTER_FIXTURE_DIR " +
+                "(expected from XTEinkTools-test-data branch experiment/topology-gate-ab-runner)",
+            fixture.isFile
+        )
+        val bytes = fixture.readBytes()
+        assertTrue("fixture data is truncated: " + fixture, bytes.size >= 8)
+        val header = ByteBuffer.wrap(bytes, 0, 8).order(ByteOrder.LITTLE_ENDIAN)
+        val width = header.int
+        val height = header.int
+        assertTrue("invalid fixture dimensions: " + fixture, width > 0 && height > 0)
+        assertTrue(
+            "fixture RGBA payload has an invalid size: " + fixture,
+            bytes.size.toLong() == 8L + width.toLong() * height.toLong() * 4L
+        )
+
+        val sourcePixels = IntArray(width * height) { index ->
+            val offset = 8 + index * 4
+            val red = bytes[offset].toInt() and 0xff
+            val green = bytes[offset + 1].toInt() and 0xff
+            val blue = bytes[offset + 2].toInt() and 0xff
+            val alpha = bytes[offset + 3].toInt() and 0xff
+            (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+        }
+        val sampleWidth = minOf(width, 900)
+        val sampleHeight = minOf(height, 1600)
+        val pixels = if (sampleWidth == width && sampleHeight == height) sourcePixels
+            else scaleBilinear(sourcePixels, width, height, sampleWidth, sampleHeight)
+
+        val expectedSources = setOf("source-5", "source-7", "source-8")
+        val expectedBox = listOf(100, 623, 409, 1254)
+        val regionPattern = Regex(
+            """\\{"region_id":"[^"]+","source_region_ids":\\[([^\\]]*)\\],"bbox":\\{"left":(\\d+),"top":(\\d+),"right":(\\d+),"bottom":(\\d+)\\}\\}"""
+        )
+
+        for (rtl in listOf(false, true)) {
+            val direction = if (rtl) "RTL" else "LTR"
+            val lineagePayloads = mutableListOf<String>()
+            val traceSink = object : PanelDetectionTopologyContactEngine.TraceSink {
+                override fun record(stage: String, payloadJson: String) {
+                    if (stage == "fragment_merge_lineage_final") lineagePayloads += payloadJson
+                }
+            }
+            PanelDetectionTopologyContactEngine.detect(
+                sampleWidth, sampleHeight, pixels, rtl, traceSink
+            )
+            assertTrue(
+                "fragment_merge_lineage_final missing for custom-order-1684348802 ($direction)",
+                lineagePayloads.size == 1
+            )
+
+            val matching = regionPattern.findAll(lineagePayloads.single()).firstOrNull { match ->
+                (2..5).map { match.groupValues[it].toInt() } == expectedBox
+            }
+            assertTrue(
+                "Expected merged bbox $expectedBox not found in final lineage ($direction)",
+                matching != null
+            )
+            val actualSources = Regex("\\\"(source-\\d+)\\\"")
+                .findAll(matching!!.groupValues[1])
+                .map { it.groupValues[1] }
+                .toSet()
+            assertTrue(
+                "Lineage for bbox $expectedBox was $actualSources, expected exactly $expectedSources ($direction)",
+                actualSources == expectedSources
+            )
+        }
+    }
+
     private fun scaleBilinear(
         source: IntArray,
         sourceWidth: Int,
