@@ -11,12 +11,13 @@ import {
   Video,
 } from 'lucide-react';
 import { tr } from '../lib/i18n';
-import { DEVICE_PROFILES, TOOLS } from '../lib/types';
-import type { AppLanguage, DeviceId, ToolDef, ToolKind } from '../lib/types';
+import { TOOLS } from '../lib/types';
+import type { AppLanguage, DeviceId, DeviceProfile, ToolDef, ToolKind } from '../lib/types';
 
 interface HomeViewProps {
   language: AppLanguage;
   device: DeviceId;
+  profile: DeviceProfile;
   savedFolderName: string | null;
   folderPickerSupported: boolean;
   onSelectTool: (tool: ToolDef) => void;
@@ -48,6 +49,7 @@ function ToolIcon({ kind }: { kind: ToolKind }) {
 export function HomeView({
   language,
   device,
+  profile,
   savedFolderName,
   folderPickerSupported,
   onSelectTool,
@@ -55,7 +57,6 @@ export function HomeView({
   onOpenBatch,
   onOpenAppSettings,
 }: HomeViewProps) {
-  const profile = DEVICE_PROFILES[device];
   const langLabel =
     language === 'ru' ? 'Русский' : language === 'zh' ? '简体中文' : 'English';
 
